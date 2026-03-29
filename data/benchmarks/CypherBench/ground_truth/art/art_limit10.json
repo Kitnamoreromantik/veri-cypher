@@ -1,0 +1,132 @@
+[
+  {
+    "qid": "7834916f-a8d4-4f9a-90d8-2a562022df2c",
+    "graph": "art",
+    "from_template": {
+      "match_category": "basic_(n)-(m0)-(m1*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_name_prop",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name, n.${prop}"
+    },
+    "question": "Who are the artists who created sculptures displayed at Museum Boijmans Van Beuningen, and when did they pass away?",
+    "answer": "[[\"Ugo Rondinone\", null], [\"Coosje van Bruggen\", \"2009-01-10\"], [\"Claes Oldenburg\", \"2022-07-18\"], [\"Wim T. Schippers\", null], [\"George Segal\", \"2000-06-09\"], [\"Yayoi Kusama\", null], [\"Marinus Boezem\", null], [\"Ger van Elk\", \"2014-08-17\"], [\"Nicolas Sch\\u00f6ffer\", \"1992-01-08\"], [\"Bruce Nauman\", null], [\"Anna Verweij\", \"1980-08-15\"], [\"Marcel Broodthaers\", \"1976-01-28\"], [\"Barry Flanagan\", \"2009-08-31\"], [\"David Salle\", null], [\"Joseph Beuys\", \"1986-01-23\"], [\"Fransje Krol\", null], [\"Carel Visser\", \"2015-03-01\"], [\"Paul Beckman\", \"2000-09-25\"], [\"Juan Mu\\u00f1oz\", \"2001-08-28\"], [\"Geert Lap\", \"2017-04-26\"], [\"Mels van Zutphen\", null], [\"J.C.J. Vanderheyden\", \"2012-02-27\"], [\"Frank Mandersloot\", null], [\"Q.S. Serafijn\", null], [\"Nam June Paik\", \"2006-01-29\"], [\"Sarah Lucas\", null], [\"Jeroen Jongeleen\", null], [\"Aloysius Donia\", null], [\"Paul Cox\", null], [\"Willem Boshoff\", null], [\"Anri Sala\", null], [\"Thomas Rentmeister\", null], [\"Carlos Amorales\", null], [\"Ernesto Neto\", null], [\"Erik van Lieshout\", null], [\"\\u00d3lafur El\\u00edasson\", null], [\"Andro Wekua\", null], [\"Ryan Gander\", null], [\"Jeanne van Heeswijk\", null], [\"Anton Henning\", null], [\"Olaf Nicolai\", null], [\"Pipilotti Rist\", null], [\"Alexandra Bircken\", null], [\"Verner Panton\", \"1998-09-05\"], [\"Martin Kippenberger\", \"1997-03-07\"], [\"Helena van der Kraan\", \"2020-06-14\"], [\"Axel van der Kraan\", null], [\"Stephen Prina\", null], [\"Marcel Duchamp\", \"1968-10-02\"], [\"Passchier Borreman\", null], [\"Sol LeWitt\", \"2007-04-08\"], [\"H\\u00fclya Y\\u0131lmaz\", null], [\"Klaar van der Lippe\", null], [\"Donald Judd\", \"1994-02-12\"], [\"Joan Mir\\u00f3\", \"1983-12-25\"], [\"Girolamo Campagna\", \"1625-06-18\"], [\"Marisol\", \"2016-04-30\"], [\"Richard Serra\", \"2024-03-26\"], [\"Krijn de Koning\", null], [\"Anish Kapoor\", null]]",
+    "code": "MATCH (n:Person)<-[r0:createdBy]-(m0:Sculpture)-[r1:displayedAt]->(m1:Museum {name: 'Museum Boijmans Van Beuningen'}) WITH DISTINCT n RETURN n.name, n.date_of_death"
+  },
+  {
+    "qid": "617eb813-a288-4162-91bc-8fd5662e8942",
+    "graph": "art",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*),(n)-(m1*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0<name>),(n)<-[r1]-(m1<name>)",
+      "return_pattern_id": "n_name_prop",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name, n.${prop}"
+    },
+    "question": "What are the names and end years of art movements associated with both the Bust of Victor Hugo and The Cathedral sculptures?",
+    "answer": "[[\"Impressionism\", null]]",
+    "code": "MATCH (n:ArtMovement)<-[r0:associatedWith]-(m0:Sculpture {name: 'Bust of Victor Hugo'}),(n:ArtMovement)<-[r1:associatedWith]-(m1:Sculpture {name: 'The cathedral'}) WITH DISTINCT n RETURN n.name, n.end_year"
+  },
+  {
+    "qid": "e41fcf6d-de9c-4763-b39d-b7fa8e0141ac",
+    "graph": "art",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*)",
+      "match_cypher": "MATCH (n)-[r0]->(m0<name>)",
+      "return_pattern_id": "n_name",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name"
+    },
+    "question": "What are the names of paintings that belong to the comics genre?",
+    "answer": "[[\"Ch\\u014dj\\u016b-jinbutsu-giga\"]]",
+    "code": "MATCH (n:Painting)-[r0:hasGenre]->(m0:Genre {name: 'comics'}) WITH DISTINCT n RETURN n.name"
+  },
+  {
+    "qid": "d887d806-45bf-43af-a5f0-dedad6491285",
+    "graph": "art",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*)",
+      "match_cypher": "MATCH (n)-[r0]->(m0<name>)",
+      "return_pattern_id": "n_agg",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN ${agg_clause}"
+    },
+    "question": "How many different countries of origin are there for paintings created by Jan Mandijn?",
+    "answer": "[[0]]",
+    "code": "MATCH (n:Painting)-[r0:createdBy]->(m0:Person {name: 'Jan Mandijn'}) WITH DISTINCT n RETURN count(DISTINCT n.country_of_origin)"
+  },
+  {
+    "qid": "5ae69cf7-f32c-4d4a-8829-3a1adff7e7b8",
+    "graph": "art",
+    "from_template": {
+      "match_category": "basic_(n)-(m0)-(m1*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_prop_distinct",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN DISTINCT n.${prop}"
+    },
+    "question": "What are the unique genders of individuals who created paintings associated with the Italian Renaissance movement?",
+    "answer": "[[\"male\"], [\"female\"]]",
+    "code": "MATCH (n:Person)<-[r0:createdBy]-(m0:Painting)-[r1:associatedWith]->(m1:ArtMovement {name: 'Italian Renaissance painting'}) WITH DISTINCT n RETURN DISTINCT n.gender"
+  },
+  {
+    "qid": "0e536172-38c7-4990-afaf-cbdd81a64960",
+    "graph": "art",
+    "from_template": {
+      "match_category": "basic_(n)-(m0)-(m1*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_name",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name"
+    },
+    "question": "What are the names of museums that exhibit paintings associated with the Renaissance art movement?",
+    "answer": "[[\"Gem\\u00e4ldegalerie\"], [\"Dumbarton Oaks\"], [\"Palazzo Ducale Mantua\"], [\"Galleria Spada\"], [\"National Museum of Capodimonte\"], [\"Deutsches Historisches Museum\"], [\"National Museum of Fine Arts of Cuba\"], [\"Kunsthistorisches Museum\"], [\"Gallerie dell'Accademia\"], [\"Uffizi Gallery\"], [\"Rijksmuseum\"], [\"Vatican Museums\"], [\"Birmingham Museum of Art\"], [\"Walters Art Museum\"], [\"Museum Boijmans Van Beuningen\"], [\"Art Institute of Chicago\"], [\"Philadelphia Museum of Art\"], [\"Centre for Old Arts 't Vliegend Peert\"], [\"Museum of Fine Arts of C\\u00f3rdoba\"], [\"Museum of Fine Arts Ghent (MSK)\"], [\"Museo Soumaya\"], [\"State Gallery of Contemporary Art\"], [\"Museo Diocesano de Barcelona\"], [\"Museu Nacional d'Art de Catalunya\"], [\"National Gallery\"], [\"Museo Civico d'Arte Antica\"], [\"Museo del Prado\"], [\"Metropolitan Museum of Art\"], [\"National Museum in Warsaw\"], [\"Mus\\u00e9e du Petit Palais\"], [\"Pinacoteca di Brera\"], [\"Staatsgalerie Stuttgart\"], [\"F\\u00fcrstenberg Collection\"], [\"Accademia Carrara\"], [\"National Museum of Ancient Art\"], [\"Palazzo Fava\"], [\"Museu de Belles Arts de Val\\u00e8ncia\"], [\"Museo de Bellas Artes de Sevilla\"], [\"Isabella Stewart Gardner Museum\"], [\"San Diego Museum of Art\"], [\"Saragossa Museum\"], [\"Royal Chapel of Granada\"]]",
+    "code": "MATCH (n:Museum)<-[r0:displayedAt]-(m0:Painting)-[r1:associatedWith]->(m1:ArtMovement {name: 'Renaissance'}) WITH DISTINCT n RETURN n.name"
+  },
+  {
+    "qid": "c0667e4a-c53d-457b-9983-f4fd60247fa6",
+    "graph": "art",
+    "from_template": {
+      "match_category": "basic_(n)-(m0)-(m1*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_name_prop",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name, n.${prop}"
+    },
+    "question": "Who are the artists who created paintings associated with the L'art pompier movement, and when did they pass away?",
+    "answer": "[[\"Alexandre Cabanel\", \"1889-01-23\"]]",
+    "code": "MATCH (n:Person)<-[r0:createdBy]-(m0:Painting)-[r1:associatedWith]->(m1:ArtMovement {name: 'L\\'art pompier'}) WITH DISTINCT n RETURN n.name, n.date_of_death"
+  },
+  {
+    "qid": "ad8c171d-e1dc-4bb3-b6c3-d7c87c13f9c1",
+    "graph": "art",
+    "from_template": {
+      "match_category": "special_optional-match",
+      "match_cypher": "MATCH (n)-[r1]->(m1<name>) OPTIONAL MATCH (n)-[r0]->(m0)",
+      "return_pattern_id": "n_m0_group_by_count",
+      "return_cypher": "${match_cypher} WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+    },
+    "question": "What are the names of paintings displayed at Museum Barberini, and how many art movements is each associated with?",
+    "answer": "[[\"Pomegranates\", 0], [\"The Argenteuil Bridge and the Seine\", 0], [\"Le Palais Contarini\", 0], [\"Villas at  Bordighera\", 0], [\"Hal\\u00e9vy Street, View from the Seventh Floor\", 0], [\"Avenue of the Villa des Fleurs in Trouville\", 0], [\"Haystacks\", 1], [\"Wheatfield\", 0], [\"Boats at Zaandam\", 0], [\"Le Palais Ducal\", 0], [\"Graynsta\", 0], [\"The Fort of Antibes\", 0], [\"The Uphill Path\", 0], [\"Boulevard Montmartre, Twilight\", 0], [\"Still Life (Table with Bowl of Fruit)\", 0], [\"Peasant Girl Making a Fire, Hoar Frost\", 0], [\"Wild Garden at Le Petit Gennevilliers\", 0], [\"The Seine at the Pont Saint-Michel\", 0], [\"Rio San Trovaso, Venice\", 0], [\"The apple tree\", 0], [\"The Pond, Snow Effect\", 0], [\"The Ball-Shaped Tree, Argenteuil\", 0], [\"Houses of Parliament, Sunset\", 0], [\"Strada Romana in Bordighera\", 0], [\"Le Havre: Sunset on the Sea\", 0], [\"Village road\", 0], [\"The Beach at Saint-Clair\", 0], [\"F\\u00e9camp: The Inner Harbor\", 0], [\"The Flowered Meadow\", 0], [\"Window with Carnations, Gerberoy\", 0], [\"The White Sail\", 0], [\"Scene in a Parisian Brasserie\", 0], [\"Road to Louveciennes, Snow Effect\", 0], [\"Hoarfrost at Pontoise\", 0], [\"Poplars at Giverny\", 0], [\"My House at Moret\", 0], [\"Landscape near Cassis\", 0], [\"Le Givre\", 0], [\"Port-en-Bessin\", 0], [\"Mill of Edam\", 0], [\"The Fishermen\", 0], [\"View of Bazincourt, Sunset\", 0], [\"Landscape in Ile Saint-Martin\", 0], [\"Morning on the Marne at Meaux\", 0], [\"The Pear Tree\", 0], [\"The Stone Quarries at Veneux in the Sun, Morning\", 0], [\"Autumn at Jeufosse\", 0], [\"View of the Bay with Sailboat\", 0], [\"White Hoarfrost, Saint Martin's Summer\", 0], [\"Landscape of Cagnes\", 0], [\"Still Life with a Honeydew Melon\", 0], [\"Bullfight\", 0], [\"Grainstacks in \\u00cele-de-France\", 0], [\"Study of a Woman\", 0], [\"Banks of the Seine at Bougival\", 0], [\"Low Tide at Les Petites-Dalles\", 0], [\"The Water-Lily Pond\", 0], [\"Water Lilies\", 0], [\"Grainstack in the Sunlight, Snow Effect\", 0], [\"The Rose Bushes in the Garden at Montgeron\", 0], [\"The Rio della Salute, 1908\", 0], [\"Rio della Salute (Artistic theme)\", 0], [\"Honfleur: The Saint-Sim\\u00e9on Farm\", 0], [\"Bordighera, Italy\", 0], [\"The Beach of Sainte-Adresse\", 0], [\"The Orvanne and the Loing Canal in Winter\", 0], [\"Near Moret-sur-Loing\", 0], [\"Landscape in Corsica\", 0], [\"The Loing at Moret\", 0], [\"Lilacs and Peonies in Two Vases\", 0], [\"Edge of the Cliff at Pourville\", 0], [\"Moret in Winter\", 0], [\"Saint-Michel District, Bougival\", 0], [\"Saint-Tropez, the Port at Sunset, Opus 236\", 0], [\"Rueil, the Boathouse\", 0], [\"The Bridge at Chatou\", 0], [\"Camaret: The Port\", 0], [\"Road to Berneval\", 0], [\"Winter Morning\", 0], [\"The Bridge\", 0], [\"Shaded Path\", 0], [\"The Thames\", 0], [\"Landscape with Red Roofs\", 0], [\"View of Bazincourt, Snow Effect, Sunset\", 0], [\"The Cliff and the Porte d'Aval\", 0], [\"Garden and Henhouse at Octave Mirbeau's, Les Damps\", 0], [\"Rue Hal\\u00e9vy, View from a Balcony\", 0], [\"The Meadow at Veneux-Nadon\", 0], [\"Le Havre: The Outer Harbor at Sunset\", 0], [\"The Port of Le Havre, Night Effect\", 0], [\"The Port of Zaandam\", 0], [\"Near Louveciennes\", 0], [\"The Beach at F\\u00e9camp\", 0], [\"Boulevard de Clichy\", 0], [\"The Forest\", 0], [\"Under the Poplars\", 0], [\"Forest Interior\", 0], [\"Honfleur: The Port\", 0], [\"View of Puy de D\\u00f4me\", 0], [\"Path in the Forest\", 0], [\"The Hills at Le Chou, Pontoise\", 0], [\"Wheatfield in Normandy\", 0], [\"Snow Effect in Louveciennes\", 0], [\"Clipper\", 0], [\"Argenteuil, Late Afternoon\", 0]]",
+    "code": "MATCH (n:Painting)-[r1:displayedAt]->(m1:Museum {name: 'Museum Barberini'}) OPTIONAL MATCH (n:Painting)-[r0:associatedWith]->(m0:ArtMovement) WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+  },
+  {
+    "qid": "5a92e672-e07e-4b6d-bf0b-27294632143a",
+    "graph": "art",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0<name>)",
+      "return_pattern_id": "n_name",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name"
+    },
+    "question": "What are the names of museums where the painting \"Camille Monet and a Child in the Artist's Garden in Argenteuil\" is displayed?",
+    "answer": "[[\"Museum of Fine Arts Boston\"]]",
+    "code": "MATCH (n:Museum)<-[r0:displayedAt]-(m0:Painting {name: 'Camille Monet and a Child in the Artist\\'s Garden in Argenteuil'}) WITH DISTINCT n RETURN n.name"
+  },
+  {
+    "qid": "0a476954-a38b-4560-b3ff-b1da9c4acdf4",
+    "graph": "art",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0<name>)",
+      "return_pattern_id": "n_agg",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN ${agg_clause}"
+    },
+    "question": "What is the latest start year of an art movement associated with the painting Portrait of Procurator Jacopo Soranzo?",
+    "answer": "[[1520]]",
+    "code": "MATCH (n:ArtMovement)<-[r0:associatedWith]-(m0:Painting {name: 'Portrait of Procurator Jacopo Soranzo'}) WITH DISTINCT n RETURN max(n.start_year)"
+  }
+]

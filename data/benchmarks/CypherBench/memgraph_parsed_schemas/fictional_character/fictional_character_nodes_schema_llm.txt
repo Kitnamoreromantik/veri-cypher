@@ -1,0 +1,33 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: Character
+Properties:
+	.aliases: "Ibuki Suika"
+	.birth_name: Thomas Merlyn
+	.country_of_citizenship: "Denmark"
+	.creator: Åke Holmberg
+	.description: adventure time character
+	.gender: trans woman
+	.name: Thunderbolt (DC Comics)
+	.occupation: "prophet, psychic"
+
+Node Type: FictionalUniverse
+Properties:
+	.aliases: "SoD universe"
+	.copyright_holder: Sony Group
+	.creator: CD Projekt RED
+	.description: self-contained narrative universe of the SCP web-based collaborative writing project
+	.inception_year: 1999
+	.name: The Black Hole universe
+
+Node Type: Location
+Properties:
+	.aliases: "Jiangzhou Fu"
+	.description: Klingon penal colony in Star Trek
+	.name: Erui
+
+Node Type: Organization
+Properties:
+	.aliases: "Neo Team Rocket"
+	.description: fictional tribe in Far Cry 3
+	.name: Wayne Enterprises

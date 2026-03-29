@@ -1,0 +1,15 @@
+Type: associatedWith
+  - (:Painting)-[:associatedWith]->(:ArtMovement)
+  - (:Sculpture)-[:associatedWith]->(:ArtMovement)
+
+Type: createdBy
+  - (:Painting)-[:createdBy]->(:Person)
+  - (:Sculpture)-[:createdBy]->(:Person)
+
+Type: displayedAt
+  - (:Painting)-[:displayedAt]->(:Museum)
+  - (:Sculpture)-[:displayedAt]->(:Museum)
+
+Type: hasGenre
+  - (:Painting)-[:hasGenre]->(:Genre)
+  - (:Sculpture)-[:hasGenre]->(:Genre)

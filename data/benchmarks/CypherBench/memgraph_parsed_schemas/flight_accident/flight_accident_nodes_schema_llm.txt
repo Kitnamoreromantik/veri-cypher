@@ -1,0 +1,56 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: AircraftManufacturer
+Properties:
+	.aliases: "McDonnell Corporation"
+	.country: Italy
+	.description: Spanish aerospace manufacturing, now subsidiary of Airbus SE
+	.launch_year: 1937
+	.name: Sikorsky Aircraft Corporation
+	.properties: 
+
+Node Type: AircraftModel
+Properties:
+	.aliases: "Crusty, Tu-134, Tupolev Tu-134, Tupolev Tu-134 Crusty"
+	.description: transport aircraft family by Dornier
+	.first_flight: 1989-03-19
+	.height_metre: 8.38
+	.length_metre: 20.47
+	.name: Douglas DC-6
+	.range_km: 1518.64
+	.service_entry: 1972-04-26
+	.wingspan_metre: 34.0
+	.properties: 
+
+Node Type: Airport
+Properties:
+	.aliases: "KBV, VTSG"
+	.country: Switzerland
+	.description: international airport serving Melbourne, Australia
+	.iata_code: PMR
+	.icao_code: ZBAA
+	.location: Tirusulam
+	.name: Magong Airport
+	.properties: 
+
+Node Type: FlightAccident
+Properties:
+	.aliases: "4U9525, Airbus A320 crash of 2015, French Alps plane crash of 2015, GWI9525, Germanwings crash of 2015"
+	.date: 1973-03-05
+	.description: 1986 aviation accident in Guatemala
+	.flight_number: KC1388
+	.location: Ciudad Guayana
+	.name: 2002 Pirelli Tower plane crash
+	.number_of_deaths: 95
+	.number_of_injuries: 11
+	.number_of_survivors: 54
+	.properties: 
+
+Node Type: Operator
+Properties:
+	.aliases: "Tara Air Pvt. Ltd."
+	.country: Thailand
+	.description: Flag-carrier airline of Lebanon
+	.launch_year: 2005
+	.name: TAROM
+	.properties: 

@@ -1,0 +1,62 @@
+[
+  {
+    "qid": "1",
+    "question": "How many doors exist in the building?",
+    "answer": "There are 3 doors.",
+    "code": "MATCH (n:IfcDoor) RETURN COUNT(n) AS DoorCount"
+  },
+  {
+    "qid": "2",
+    "question": "What is the volume of the roof space?",
+    "answer": "The gross volume of the roof space is 76.47 cubic meters.",
+    "code": "MATCH (n1:IfcSpace)-[r1:RelatedObjects]-(n2:IfcRelDefinesByProperties)-[r2:RelatingPropertyDefinition]-(n3:IfcElementQuantity)-[r3:Quantities]-(n4:IfcQuantityVolume) WHERE n1.Name CONTAINS ”Roof” AND n4.Name CONTAINS ”Volume” RETURN n4.VolumeValue"
+  },
+  {
+    "qid": "3",
+    "question": "How many storey exist in the building?",
+    "answer": "There are 2 storey in the building",
+    "code": "MATCH (n:IfcBuildingStorey) RETURN COUNT(n) AS StoreyCount"
+  },
+  {
+    "qid": "4",
+    "question": "What is the gross floor area of the entrance hall?",
+    "answer": "The gross floor area of the entrance hall is 8.69 square meters.",
+    "code": "MATCH (n1:IfcSpace)-[r1:RelatedObjects]-(n2:IfcRelDefinesByProperties)-[r2]-(n3:IfcElementQuantity)-[r3]-(n4:IfcQuantityArea) WHERE n1.Name CONTAINS ”Entrance hall” AND n4.Name CONTAINS ”GrossFloorArea” RETURN n4.AreaValue"
+  },
+  {
+    "qid": "5",
+    "question": "What is the illuminance unit defined in the file?",
+    "answer": "The illuminance unit defined in the file is Lux.",
+    "code": "MATCH (n1:IfcSIUnit) WHERE n1.Unit-Type = ”ILLUMINANCEUNIT” RETURN n1.Name [’n1.Name’: ’LUX’]"
+  },
+  {
+    "qid": "6",
+    "question": "Is there a Laundry in the building?",
+    "answer": "No there isn’t any Laundry space in the building.",
+    "code": "MATCH (n1:IfcSpace) WHERE toLower(n1.Name) CONTAINS toLower(”Laundry”) RETURN COUNT(n1) > 0 AS IsLaundryPresent"
+  },
+  {
+    "qid": "7",
+    "question": "What is the perimeter of the entrance hall?",
+    "answer": "The entrance hall has a perimeter of 12,810.",
+    "code": "MATCH (n1:IfcSpace)-[r1:RelatedObjects]-(n2:IfcRelDefinesByProperties)-[r2]-(n3:IfcElementQuantity)-[r3]-(n4) WHERE toLower(n1.Name) CONTAINS toLower(”entrance hall”) AND toLower(n4.Name) CONTAINS toLower(”perimeter”) RETURN n4.LengthValue"
+  },
+  {
+    "qid": "8",
+    "question": "What is the building address?",
+    "answer": "The address is ’Westminster, London, UK’",
+    "code": "MATCH (n1:IfcBuilding)-[r1:BuildingAddress]->(n2:IfcPostalAddress) RETURN n2.AddressLines, n2.Town, n2.Region, n2.PostalCode, n2.Country"
+  },
+  {
+    "qid": "9",
+    "question": "What is the unconnected height of the roof space?",
+    "answer": "The roof has an unconnected height of 1000 mm (1 meter).",
+    "code": "MATCH (n1:IfcSpace)-[r1:RelatedObjects]-(n2:IfcRelDefinesByProperties)-[r2]-(n3:IfcPropertySet)-[r3]-(n4:IfcPrWHERE toLower(n1.Name) CONTAINS toLower(”roof”) AND toLower(n4.Name) CONTAINS toLower(”Height”) RETURN n4.NominalValue AS RoofSpaceHeight"
+  },
+  {
+    "qid": "10",
+    "question": "What is the name of the project?",
+    "answer": "The project name is ’ProjectName’.",
+    "code": "MATCH (n1:IfcProject) RETURN n1.Name AS ProjectName"
+  }
+]

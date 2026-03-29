@@ -1,0 +1,14 @@
+Type: departsFrom
+  - (:FlightAccident)-[:departsFrom]->(:Airport)
+
+Type: destinedFor
+  - (:FlightAccident)-[:destinedFor]->(:Airport)
+
+Type: involves
+  - (:FlightAccident)-[:involves]->(:AircraftModel)
+
+Type: manufacturedBy
+  - (:AircraftModel)-[:manufacturedBy]->(:AircraftManufacturer)
+
+Type: operatedBy
+  - (:FlightAccident)-[:operatedBy]->(:Operator)

@@ -1,0 +1,54 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: Country
+Properties:
+	.aliases: "Holland, NED, NL, Nederland, Netherlands (after 1945), nl, the Netherlands, 🇳🇱"
+	.description: sovereign state comprising ten islands off the Western coast of Africa
+	.founding_date: 1830-10-04
+	.name: Guatemala
+	.official_language: "Arabic"
+	.properties: 
+
+Node Type: GovernmentOrganization
+Properties:
+	.aliases: "Manhattan Court of General Sessions, New York City Court of General Sessions"
+	.description: "Bahrains principal government institution in charge of statistics and census data"
+	.name: Merseyside Police
+	.properties: 
+
+Node Type: InternationalOrganization
+Properties:
+	.aliases: "B.I.S., BIS"
+	.description: United Nations agency mandated to protect and support refugees
+	.founding_year: 1947
+	.name: Commonwealth of Nations
+	.properties: 
+
+Node Type: PoliticalParty
+Properties:
+	.aliases: "FEFCF"
+	.description: small political communist party in Sweden
+	.founding_date: 2004-09-12
+	.name: Communist Party of India (Marxist–Leninist) Bolshevik
+	.properties: 
+
+Node Type: Politician
+Properties:
+	.aliases: "James Boggs"
+	.country_of_citizenship: "German Democratic Republic, German Empire, Germany"
+	.date_of_birth: 1920-03-04
+	.date_of_death: 1994-01-11
+	.description: Italian pediatrician and politician (1872-1950)
+	.gender: trans woman
+	.name: Riekje Weber
+	.place_of_birth: Quế Võ
+	.place_of_death: Manage
+	.schools_attended: "Anoka-Ramsey Community College, University of Minnesota"
+	.properties: 
+
+Node Type: Position
+Properties:
+	.aliases: "Cincinnati mayor, mayor of Cincinnati"
+	.description: political position in Pommelsbrunn, Nürnberger Land district, Germany
+	.name: Slovenian finance minister
+	.properties: 

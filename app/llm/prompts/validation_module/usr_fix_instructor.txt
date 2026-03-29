@@ -1,0 +1,10 @@
+Now, below Memgraph Cypher query validation results to formulate fix instructions from:
+
+Node Labels Validation Results:
+{nodes_labels_validation_results}
+
+Node Properties Values Validation Results:
+{nodes_properties_validation_results}
+
+Pairwise Relationships Validation Results:
+{relationships_validation_results}

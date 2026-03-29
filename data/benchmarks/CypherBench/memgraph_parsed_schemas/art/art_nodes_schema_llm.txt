@@ -1,0 +1,53 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: ArtMovement
+Properties:
+	.aliases: "Neo-Baroque music, musical neoclassicism, neoclassicism in music"
+	.description: composed music that intentionally exploits sound localization
+	.end_year: 1945
+	.name: Classical period
+	.start_year: 1982
+	
+
+Node Type: Genre
+Properties:
+	.aliases: "musok eumak"
+	.description: musical subgenre of J-pop originating in Akihabara
+	.name: Nilachal architecture
+	
+
+Node Type: Museum
+Properties:
+	.aliases: "SFMOMA, San Francisco Museum of Art"
+	.description: museum in Vlaardingen, the Netherlands
+	.name: Joensuu Art Museum Onni
+	
+
+Node Type: Painting
+Properties:
+	.aliases: "Autumn at Strålsjøhaugen"
+	.country_of_origin: German Democratic Republic
+	.creation_year: 1848
+	.description: painting by John Everett (RMG BHC0011)
+	.name: Still life with shells and a caterpillar
+	
+
+Node Type: Person
+Properties:
+	.aliases: "Balthasar Marcy, Balthasar Marsy, Balthazar Marsy, Balthazar de Marcy, Balthazar de Mercy"
+	.date_of_birth: 1896-02-06
+	.date_of_death: 1945-03-19
+	.description: 1898-c.1982
+	.gender: trans woman
+	.name: Albert Herald
+	.place_of_birth: Almazán
+	
+
+Node Type: Sculpture
+Properties:
+	.aliases: "\Poulaninneen\, Poll Na Niníonach (Hole Of The Daughters)"
+	.country_of_origin: Japan
+	.creation_year: 1915
+	.description: milestone in Frampton, West Dorset, UK
+	.name: Pfannamate-Stoi
+	

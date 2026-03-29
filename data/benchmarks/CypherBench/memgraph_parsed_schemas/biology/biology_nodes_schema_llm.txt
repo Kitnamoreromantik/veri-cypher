@@ -1,0 +1,33 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: ConservationStatus
+Properties:
+	.aliases: "Ra"
+	.description: Wikimedia list article
+	.name: geological monument of national importance in Belarus
+	
+
+Node Type: Habitat
+Properties:
+	.aliases: "conifer forest"
+	.description: cave formed in soluble rock such as limestone, chalk, dolomite, marble, salt beds or gypsum
+	.name: canyon
+	
+
+Node Type: Taxon
+Properties:
+	.aliases: "Violet-breasted sunbird"
+	.avg_gestation_period_days: 12.75
+	.description: Aptychotrema rostrata
+	.diel_cycle: crepuscular
+	.longest_lifespan_years: 15.5
+	.name: Prophalangopseinae
+	.taxon_name: Cardiophorus demaisoni
+	
+
+Node Type: TaxonRank
+Properties:
+	.aliases: "dominium"
+	.description: ichnotaxon counterpart to genus
+	.name: subfamily
+	

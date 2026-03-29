@@ -1,0 +1,30 @@
+Type: belongsTo
+  - (:GovernmentOrganization)-[:belongsTo]->(:Country)
+
+Type: foundedBy
+  - (:PoliticalParty)-[:foundedBy]->(:Politician)
+
+Type: hasDiplomaticRelationWith
+  - (:Country)-[:hasDiplomaticRelationWith]->(:Country)
+
+Type: hasHeadOfGovernment
+  - (:Country)-[:hasHeadOfGovernment]->(:Politician)
+
+Type: hasHeadOfState
+  - (:Country)-[:hasHeadOfState]->(:Politician)
+
+Type: headedBy
+  - (:PoliticalParty)-[:headedBy]->(:Politician)
+
+Type: holdsPosition
+  - (:Politician)-[:holdsPosition]->(:Position)
+
+Type: leads
+  - (:Position)-[:leads]->(:GovernmentOrganization)
+
+Type: memberOf
+  - (:Country)-[:memberOf]->(:InternationalOrganization)
+  - (:Politician)-[:memberOf]->(:PoliticalParty)
+
+Type: operatesIn
+  - (:PoliticalParty)-[:operatesIn]->(:Country)

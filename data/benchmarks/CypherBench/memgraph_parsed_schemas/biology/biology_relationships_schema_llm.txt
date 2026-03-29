@@ -1,0 +1,14 @@
+Type: feedsOn
+  - (:Taxon)-[:feedsOn]->(:Taxon)
+
+Type: hasConservationStatus
+  - (:Taxon)-[:hasConservationStatus]->(:ConservationStatus)
+
+Type: hasParent
+  - (:Taxon)-[:hasParent]->(:Taxon)
+
+Type: hasRank
+  - (:Taxon)-[:hasRank]->(:TaxonRank)
+
+Type: inhabits
+  - (:Taxon)-[:inhabits]->(:Habitat)

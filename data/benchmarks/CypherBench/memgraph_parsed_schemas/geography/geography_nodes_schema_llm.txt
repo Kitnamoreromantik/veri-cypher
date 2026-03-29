@@ -1,0 +1,68 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: Continent
+Properties:
+	.aliases: "003 (UN M.49 code), Amérique du Nord, N America, N america, N. America, NA, North America (Americas), North America (continent), North America (region), North American Continent, North American continent, North america, North and Central America, North-America, Turtle Island"
+	.description: polar continent in the Southern Hemisphere
+	.name: Europe
+	
+
+Node Type: Country
+Properties:
+	.aliases: \AL\, \ALB\, "People\s Republic of Albania", "People\s Socialist Republic of Albania", \Republic of Albania\, \Republika Popullore Socialiste e Shqiperise\, \Republika Popullore e Shqiperise\, \Republika e Shqipërisë\, \Shqipërisë\, \🇦🇱\
+	.area_km2: 30688.0
+	.capital: Nouakchott
+	.description: country in Southern Africa
+	.name: Cameroon
+	
+
+Node Type: DrainageBasin
+Properties:
+	.aliases: "Farrisvassdraget"
+	.area_km2: 2500000.0
+	.description: drainage basin of Llico river
+	.name: Argens basin
+	
+
+Node Type: Lake
+Properties:
+	.aliases: "Yuvyayarvi"
+	.area_km2: 12.61
+	.description: reservoir in Milngavie, East Dunbartonshire, Scotland, UK
+	.name: Písník pod Skalkou
+	.vertical_depth_m: 326.8
+	
+
+Node Type: Mountain
+Properties:
+	.aliases: "Kessler Peak"
+	.description: "mountain in Takhar Afghanistan"
+	.elevation_m: 7385.0
+	.name: Cerro Chuñune
+	
+
+Node Type: MountainRange
+Properties:
+	.aliases: "Rhodopes"
+	.description: mountain range along the border between the Czech Republic and the Austrian states of Upper and Lower Austria
+	.name: Serra del Cadí
+	
+
+Node Type: Ocean
+Properties:
+	.aliases: "Arctic Sea, Glacial Sea, Ice Ocean, Ice Sea, Icy Ocean, Icy Sea, Northern Ocean, Ocean of Tartary, Sea of Tartary, Tartar Ocean, Tartar Sea, Tartaric Sea, Yce Sea, the Northern Ocean"
+	.area_km2: 161760000.0
+	.avg_vertical_depth_m: 3711.0
+	.description: ocean between Asia, Australia and the Americas
+	.max_vertical_depth_m: 7450.0
+	.name: Indian Ocean
+	
+
+Node Type: River
+Properties:
+	.aliases: "Brațul Sfântul Gheorghe, Sfantu Gheorghe branch"
+	.description: river in Bashkortostan, Russia, tributary of Stivinzya
+	.discharge_m3_s: 142.97
+	.length_km: 51.34
+	.name: Naẖal H̱eter
+	

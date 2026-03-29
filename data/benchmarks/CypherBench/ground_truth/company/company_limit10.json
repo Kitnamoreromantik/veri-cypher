@@ -1,0 +1,132 @@
+[
+  {
+    "qid": "ec629349-03ee-4273-8a1a-8e63e7d5416c",
+    "graph": "company",
+    "from_template": {
+      "match_category": "special_three-node-groupby",
+      "match_cypher": "MATCH (n)<-[r0]-(m0)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_m0_group_by_count",
+      "return_cypher": "${match_cypher} WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+    },
+    "question": "Provide the names of individuals who have served as board members for companies based in Russia, along with the count of such companies for each person.",
+    "answer": "[[\"Bakhtiyor Fazylov\", 1], [\"Peter Sirota\", 1], [\"Ernst Neumann\", 1], [\"Sergei Frank\", 1], [\"Walter Hippel\", 1], [\"Yevgeny Yasin\", 1], [\"Alexei Venediktov\", 1], [\"Alexander Abramov\", 1], [\"Vladimir Varfolomeyev\", 1], [\"Matteo Renzi\", 1], [\"Wolfgang Kapp\", 1]]",
+    "code": "MATCH (n:Person)<-[r0:hasBoardMember]-(m0:Company)-[r1:basedIn]->(m1:Country {name: 'Russia'}) WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+  },
+  {
+    "qid": "de8db4ea-7c7b-438e-81f1-50625f6ed2ad",
+    "graph": "company",
+    "from_template": {
+      "match_category": "basic_(n)=(m0)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0),(n)<-[r1]-(m0)",
+      "return_pattern_id": "n_where",
+      "return_cypher": "${match_cypher} WITH DISTINCT n WHERE ${condition} RETURN n.name"
+    },
+    "question": "What are the names of individuals who passed away after May 5th, 1940, and who both founded and served on the board of a company?",
+    "answer": "[[\"Jakub Vysko\\u010dil\"], [\"Rudolf Hrub\\u00fd\"], [\"Harry Gordon Selfridge\"], [\"Richard-Eugen D\\u00f6rr\"], [\"Albert Plesman\"], [\"Steve Jobs\"], [\"Lars Larsen\"], [\"William Regnery II\"], [\"Kenneth Lay\"], [\"Claudius Dornier\"], [\"Jacqueline Sioen-Zoete\"]]",
+    "code": "MATCH (n:Person)<-[r0:foundedBy]-(m0:Company),(n:Person)<-[r1:hasBoardMember]-(m0:Company) WITH DISTINCT n WHERE n.date_of_death > date('1940-05-05') RETURN n.name"
+  },
+  {
+    "qid": "fb1c2211-aaf4-478a-b662-7c7f145843e0",
+    "graph": "company",
+    "from_template": {
+      "match_category": "basic_(n)=(m0)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0),(n)<-[r1]-(m0)",
+      "return_pattern_id": "n_where",
+      "return_cypher": "${match_cypher} WITH DISTINCT n WHERE ${condition} RETURN n.name"
+    },
+    "question": "What are the names of individuals who have both founded a company and served on its board, but are not citizens of Austria?",
+    "answer": "[[\"Ond\\u0159ej Fryc\"], [\"Peter Pa\\u0161ko\"], [\"Marc-Andr\\u00e9 Thibault\"], [\"Carl Woermann\"], [\"Oana Bogdan\"], [\"Radek Pokorn\\u00fd\"], [\"Andrej Babi\\u0161\"], [\"Daniel Honz\\u00edk\"], [\"Michael Gartner\"], [\"Zden\\u011bk Cendra\"], [\"Kadda Sheekoff\"], [\"Lenka Vejvalkov\\u00e1\"], [\"Jakub Vysko\\u010dil\"], [\"Abdulhamid Al-Balooshi\"], [\"Rudolf Hrub\\u00fd\"], [\"Eric Gundersen\"], [\"W. Nicholas Howley\"], [\"Daniel K\\u0159et\\u00ednsk\\u00fd\"], [\"Dave Antrobus\"], [\"Edoardo Neerhut\"], [\"Ivo Rittig\"], [\"Tom\\u00e1\\u0161 B\\u0159ezina\"], [\"Libor Votruba\"], [\"Lars Seier Christensen\"], [\"Franz Gerkrath\"], [\"Fran\\u00e7ois Pinault\"], [\"Harry Gordon Selfridge\"], [\"Gustaf Dal\\u00e9n\"], [\"Samuel Lambert\"], [\"Togbe Afede\"], [\"Richard-Eugen D\\u00f6rr\"], [\"Albert Plesman\"], [\"Steve Jobs\"], [\"Emil Rathenau\"], [\"Michael Dell\"], [\"Vijay Shekhar Sharma\"], [\"Theodor Lechner\"], [\"Simona Kijonkov\\u00e1\"], [\"Jacques Bonifay\"], [\"Mandar Agashe\"], [\"Joost de Valk\"], [\"Alain M\\u00e9rieux\"], [\"Jensen Huang\"], [\"Jeff Bezos\"], [\"Frederick W. Smith\"], [\"Michel Guillemot\"], [\"Anand Chowdhary\"], [\"Jack Dorsey\"], [\"Lars Larsen\"], [\"Jakub Dvorsk\\u00fd\"], [\"Yves Guillemot\"], [\"Mark Zuckerberg\"], [\"David \\u010cern\\u00fd\"], [\"Jakub Cigler\"], [\"William Regnery II\"], [\"Mohamed Amersi\"], [\"Kenneth Lay\"], [\"Dominik Duka\"], [\"Ethan Brown\"], [\"Larry Page\"], [\"Matthew Prince\"], [\"Michelle Zatlyn\"], [\"Bill Gates\"], [\"Edgar Berkeley Gifford, 4th Baron Gifford\"], [\"Edwin Feulner\"], [\"Patrick O. Brown\"], [\"Dagmar Havlov\\u00e1\"], [\"Phil Knight\"], [\"Bas van Abel\"], [\"Brenton Avery\"], [\"Markus Villig\"], [\"Leo Van Broeck\"], [\"Francois Mathieu\"], [\"H\\u00e5var Bauck\"], [\"Martin Lorentzon\"], [\"Kelcy Warren\"], [\"Henri Deterding\"], [\"Georg Marwitz\"], [\"Lynn Jurich\"], [\"Michael Flynn\"], [\"Mark Avery\"], [\"Georg von Arco\"], [\"Claudius Dornier\"], [\"Prajogo Pangestu\"], [\"Reed Hastings\"], [\"Jaroslav Havel\"], [\"Jacqueline Sioen-Zoete\"], [\"Nick Barua\"], [\"Daniel Ek\"], [\"Larry Ellison\"], [\"Sergey Brin\"], [\"Franti\\u0161ek Pi\\u0161kanin\"], [\"Ond\\u0159ej Vl\\u010dek\"], [\"Joost Schouppe\"], [\"Louis Vyncke\"]]",
+    "code": "MATCH (n:Person)<-[r0:foundedBy]-(m0:Company),(n:Person)<-[r1:hasBoardMember]-(m0:Company) WITH DISTINCT n WHERE NOT 'Austria' IN n.country_of_citizenship RETURN n.name"
+  },
+  {
+    "qid": "f321016e-9987-41d7-bc22-408e09ec7377",
+    "graph": "company",
+    "from_template": {
+      "match_category": "special_three-node-groupby",
+      "match_cypher": "MATCH (n)-[r0]->(m0)<-[r1]-(m1<name>)",
+      "return_pattern_id": "n_m0_group_by_count",
+      "return_cypher": "${match_cypher} WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+    },
+    "question": "Identify the companies that have had CEOs who were also board members of Agrofert at some point, and specify how many such individuals have been CEOs for each company.",
+    "answer": "[[\"IMOBA\", 1], [\"Agrofert\", 2], [\"DEZA\", 1]]",
+    "code": "MATCH (n:Company)-[r0:hasCEO]->(m0:Person)<-[r1:hasBoardMember]-(m1:Company {name: 'Agrofert'}) WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+  },
+  {
+    "qid": "b4dc9707-9e05-4a21-b9bf-ca104b12ed8e",
+    "graph": "company",
+    "from_template": {
+      "match_category": "special_three-node-groupby",
+      "match_cypher": "MATCH (n)<-[r0]-(m0)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_m0_group_by_count",
+      "return_cypher": "${match_cypher} WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+    },
+    "question": "Identify the individuals who have served as CEOs of companies that, at some point, had Norman Welsh as their CEO, and specify the number of such companies for each individual.",
+    "answer": "[[\"Gregor Bigalke\", 1], [\"Maximilian Arzberger\", 1]]",
+    "code": "MATCH (n:Person)<-[r0:hasCEO]-(m0:Company)-[r1:hasCEO]->(m1:Person {name: 'Norman Welsh'}) WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+  },
+  {
+    "qid": "87e3ee59-713e-4680-b3aa-2602cfbd3c0f",
+    "graph": "company",
+    "from_template": {
+      "match_category": "special_optional-match",
+      "match_cypher": "MATCH (n)<-[r1]-(m1<name>) OPTIONAL MATCH (n)<-[r0]-(m0)",
+      "return_pattern_id": "n_m0_group_by_count",
+      "return_cypher": "${match_cypher} WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+    },
+    "question": "Provide the names of all individuals who were founders of Viacom, along with the number of companies where each has served as CEO, either currently or in the past.",
+    "answer": "[[\"Ralph Baruch\", 0], [\"Sumner Redstone\", 1]]",
+    "code": "MATCH (n:Person)<-[r1:foundedBy]-(m1:Company {name: 'Viacom'}) OPTIONAL MATCH (n:Person)<-[r0:hasCEO]-(m0:Company) WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+  },
+  {
+    "qid": "1b64800c-e1b6-4227-8319-d80288b85362",
+    "graph": "company",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*),(n)-(m1*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0<name>),(n)<-[r1]-(m1<name>)",
+      "return_pattern_id": "n_name_prop",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name, n.${prop}"
+    },
+    "question": "Who are the individuals who both founded Global Market Insite and have served as its CEO, and what are their countries of citizenship?",
+    "answer": "[[\"Rob Monster\", [\"Kingdom of the Netherlands\", \"United States of America\"]]]",
+    "code": "MATCH (n:Person)<-[r0:foundedBy]-(m0:Company {name: 'Global Market Insite'}),(n:Person)<-[r1:hasCEO]-(m1:Company {name: 'Global Market Insite'}) WITH DISTINCT n RETURN n.name, n.country_of_citizenship"
+  },
+  {
+    "qid": "06a7285f-4e63-4063-ad67-bacda45623fe",
+    "graph": "company",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*),(n)-(m1*)",
+      "match_cypher": "MATCH (n)-[r0]->(m0<name>),(n)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_name_prop",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name, n.${prop}"
+    },
+    "question": "What are the names and launch years of companies founded by Jason Jones and based in the United States of America?",
+    "answer": "[[\"Bungie\", 1991]]",
+    "code": "MATCH (n:Company)-[r0:foundedBy]->(m0:Person {name: 'Jason Jones'}),(n:Company)-[r1:basedIn]->(m1:Country {name: 'United States of America'}) WITH DISTINCT n RETURN n.name, n.launch_year"
+  },
+  {
+    "qid": "497b2c40-c7f8-4c01-a277-e6e2ce8b6459",
+    "graph": "company",
+    "from_template": {
+      "match_category": "special_union",
+      "match_cypher": "CALL { MATCH (n)-[r0]->(m0<name>) RETURN n, m0 as m UNION MATCH (n)-[r1]->(m1<name>) RETURN n, m1 as m }",
+      "return_pattern_id": "n_union_count",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN count(n)"
+    },
+    "question": "How many companies either operate in the publishing industry or have had Nancy McKinstry as their CEO at some point?",
+    "answer": "[[958]]",
+    "code": "CALL { MATCH (n:Company)-[r0:operatesIn]->(m0:Industry {name: 'publishing'}) RETURN n, m0 as m UNION MATCH (n:Company)-[r1:hasCEO]->(m1:Person {name: 'Nancy McKinstry'}) RETURN n, m1 as m } WITH DISTINCT n RETURN count(n)"
+  },
+  {
+    "qid": "e1d62dfa-bd82-4e27-8348-fee338a05752",
+    "graph": "company",
+    "from_template": {
+      "match_category": "special_time-sensitive",
+      "match_cypher": "MATCH (n)<-[r0<start_year,end_year?>]-(m0<name>) WHERE r0.start_year <= ${r0_start_year} AND (r0.end_year >= ${r0_start_year} OR r0.end_year IS NULL)",
+      "return_pattern_id": "n_name_special",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name"
+    },
+    "question": "Who was the CEO of Mercedes-AMG in the year 1999?",
+    "answer": "[[\"Wolfgang Bernhard\"]]",
+    "code": "MATCH (n:Person)<-[r0:hasCEO]-(m0:Company {name: 'Mercedes-AMG'}) WHERE r0.start_year <= 1999 AND (r0.end_year >= 1999 OR r0.end_year IS NULL) WITH DISTINCT n RETURN n.name"
+  }
+]

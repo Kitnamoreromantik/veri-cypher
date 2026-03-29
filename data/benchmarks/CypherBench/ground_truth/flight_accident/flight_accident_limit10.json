@@ -1,0 +1,132 @@
+[
+  {
+    "qid": "ff429c7d-42b0-4b3b-972d-1284e0164e2c",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "special_comparison",
+      "match_cypher": "MATCH (n<name,$prop>),(m0<name,$prop>)",
+      "return_pattern_id": "n_m0_comparison_arithmetic",
+      "return_cypher": "${match_cypher} RETURN n.${prop} - m0.${prop} AS answer"
+    },
+    "question": "What is the difference in range, in kilometers, between the Antonov An-12 and the ATR 42?",
+    "answer": "[[4394.550048000001]]",
+    "code": "MATCH (n:AircraftModel {name: 'Antonov An-12'}), (m0:AircraftModel {name: 'ATR 42'}) RETURN n.range_km - m0.range_km AS answer"
+  },
+  {
+    "qid": "93ab0e74-ae5c-45fa-8d5f-31fbf4d635a2",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "special_comparison",
+      "match_cypher": "MATCH (n<name,$prop>),(m0<name,$prop>)",
+      "return_pattern_id": "n_m0_comparison_argmax",
+      "return_cypher": "${match_cypher} RETURN CASE WHEN n.${prop} > m0.${prop} THEN n.name ELSE m0.name END AS answer"
+    },
+    "question": "Which aircraft has a greater wingspan, the North American P-51 Mustang or the Boeing 737-500?",
+    "answer": "[[\"Boeing 737-500\"]]",
+    "code": "MATCH (n:AircraftModel {name: 'North American P-51 Mustang'}), (m0:AircraftModel {name: 'Boeing 737-500'}) RETURN CASE WHEN n.wingspan_metre > m0.wingspan_metre THEN n.name ELSE m0.name END AS answer"
+  },
+  {
+    "qid": "d8dbaf06-d2fe-4e34-903d-63b37f155ebf",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "basic_(n)",
+      "match_cypher": "MATCH (n)",
+      "return_pattern_id": "n_agg",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN ${agg_clause}"
+    },
+    "question": "What is the earliest launch year among aircraft manufacturers?",
+    "answer": "[[1908]]",
+    "code": "MATCH (n:AircraftManufacturer) WITH DISTINCT n RETURN min(n.launch_year)"
+  },
+  {
+    "qid": "2c69cbfb-5586-4fea-9362-dfca8d2b3974",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "special_comparison",
+      "match_cypher": "MATCH (n<name,$prop>),(m0<name,$prop>)",
+      "return_pattern_id": "n_m0_comparison_argmax",
+      "return_cypher": "${match_cypher} RETURN CASE WHEN n.${prop} > m0.${prop} THEN n.name ELSE m0.name END AS answer"
+    },
+    "question": "Which aircraft model is longer, the Dash 7 or the Bell 206?",
+    "answer": "[[\"Dash 7\"]]",
+    "code": "MATCH (n:AircraftModel {name: 'Dash 7'}), (m0:AircraftModel {name: 'Bell 206'}) RETURN CASE WHEN n.length_metre > m0.length_metre THEN n.name ELSE m0.name END AS answer"
+  },
+  {
+    "qid": "62032476-9450-40a3-a93b-35153b58479d",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0<name>)",
+      "return_pattern_id": "n_name",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name"
+    },
+    "question": "What is the name of the airport from which South African Airways Flight 201 departed?",
+    "answer": "[[\"Heathrow Airport\"]]",
+    "code": "MATCH (n:Airport)<-[r0:departsFrom]-(m0:FlightAccident {name: 'South African Airways Flight 201'}) WITH DISTINCT n RETURN n.name"
+  },
+  {
+    "qid": "6320e534-f0dd-4b28-8224-bbef3a5eb180",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "basic_(n)-(m0)-(m1*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_name",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name"
+    },
+    "question": "What are the names of operators involved in flight accidents that were headed to Strasbourg Airport?",
+    "answer": "[[\"Air Inter\"]]",
+    "code": "MATCH (n:Operator)<-[r0:operatedBy]-(m0:FlightAccident)-[r1:destinedFor]->(m1:Airport {name: 'Strasbourg Airport'}) WITH DISTINCT n RETURN n.name"
+  },
+  {
+    "qid": "77d6a1ae-1830-4943-a8d9-51a747ccb620",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "special_comparison",
+      "match_cypher": "MATCH (n<name,$prop>),(m0<name,$prop>)",
+      "return_pattern_id": "n_m0_comparison_boolean",
+      "return_cypher": "${match_cypher} RETURN n.${prop} = m0.${prop} AS answer"
+    },
+    "question": "Do Tara Air Flight 193 and USAir Flight 1493 have an equal number of fatalities?",
+    "answer": "[[false]]",
+    "code": "MATCH (n:FlightAccident {name: 'Tara Air Flight 193'}), (m0:FlightAccident {name: 'USAir Flight 1493'}) RETURN n.number_of_deaths = m0.number_of_deaths AS answer"
+  },
+  {
+    "qid": "b759ba57-97f5-4952-8566-58808efc4767",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0<name>)",
+      "return_pattern_id": "n_name_prop",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name, n.${prop}"
+    },
+    "question": "Who are the operators of Aeroflot Flight 3603, and what countries are they from?",
+    "answer": "[[\"Aeroflot\", \"Russia\"]]",
+    "code": "MATCH (n:Operator)<-[r0:operatedBy]-(m0:FlightAccident {name: 'Aeroflot Flight 3603'}) WITH DISTINCT n RETURN n.name, n.country"
+  },
+  {
+    "qid": "91554936-08c9-4012-a49a-d756dca42d9f",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "special_comparison",
+      "match_cypher": "MATCH (n<name,$prop>),(m0<name,$prop>)",
+      "return_pattern_id": "n_m0_comparison_arithmetic",
+      "return_cypher": "${match_cypher} RETURN n.${prop} - m0.${prop} AS answer"
+    },
+    "question": "How many more survivors were there on Noar Linhas Aéreas Flight 4896 compared to Air Moorea Flight 1121?",
+    "answer": "[[0]]",
+    "code": "MATCH (n:FlightAccident {name: 'Noar Linhas Aéreas Flight 4896'}), (m0:FlightAccident {name: 'Air Moorea Flight 1121'}) RETURN n.number_of_survivors - m0.number_of_survivors AS answer"
+  },
+  {
+    "qid": "79a90866-e0fd-457c-9977-ec710fb6899e",
+    "graph": "flight_accident",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0<name>)",
+      "return_pattern_id": "n_name_prop",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name, n.${prop}"
+    },
+    "question": "What are the names and lengths in meters of aircraft models involved in the 2015 Juba plane crash?",
+    "answer": "[[\"Antonov An-12\", 37.0]]",
+    "code": "MATCH (n:AircraftModel)<-[r0:involves]-(m0:FlightAccident {name: '2015 Juba plane crash'}) WITH DISTINCT n RETURN n.name, n.length_metre"
+  }
+]

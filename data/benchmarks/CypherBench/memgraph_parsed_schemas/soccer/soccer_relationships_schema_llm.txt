@@ -1,0 +1,14 @@
+Type: hasHomeVenue
+  - (:Club)-[:hasHomeVenue]->(:Venue)
+
+Type: partOfLeague
+  - (:Club)-[:partOfLeague]->(:League)
+
+Type: playsFor
+  - (:Player)-[:playsFor]->(:Club)
+
+Type: playsPosition
+  - (:Player)-[:playsPosition]->(:Position)
+
+Type: receivesAward
+  - (:Player)-[:receivesAward]->(:Award)

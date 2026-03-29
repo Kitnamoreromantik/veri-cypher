@@ -1,0 +1,20 @@
+Type: draftedBy
+  - (:Player)-[:draftedBy]->(:Team)
+
+Type: hasHomeVenue
+  - (:Team)-[:hasHomeVenue]->(:Venue)
+
+Type: partOfConference
+  - (:Division)-[:partOfConference]->(:Conference)
+
+Type: partOfDivision
+  - (:Team)-[:partOfDivision]->(:Division)
+
+Type: playsFor
+  - (:Player)-[:playsFor]->(:Team)
+
+Type: playsPosition
+  - (:Player)-[:playsPosition]->(:Position)
+
+Type: receivesAward
+  - (:Player)-[:receivesAward]->(:Award)

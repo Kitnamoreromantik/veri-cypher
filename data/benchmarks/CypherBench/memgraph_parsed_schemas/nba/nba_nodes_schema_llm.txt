@@ -1,0 +1,63 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: Award
+Properties:
+	.aliases: 
+	.description: highest sports award in Germany
+	.name: Karl Malone Award
+	.properties: 
+
+Node Type: Conference
+Properties:
+	.aliases: "NBA Eastern Conference"
+	.description: conference of the National Basketball Association
+	.name: Western Conference
+	.properties: 
+
+Node Type: Division
+Properties:
+	.aliases: 
+	.description: division in the Eastern Conference of the National Basketball Association
+	.name: Southwest Division
+	.properties: 
+
+Node Type: Player
+Properties:
+	.aliases: "Michael Anthony Sanders"
+	.country_of_citizenship: "Georgia, Turkey"
+	.date_of_birth: 1989-02-25
+	.date_of_death: 2020-12-25
+	.description: former professional basketball player
+	.gender: female
+	.handedness: left-handedness
+	.height_cm: 204.47
+	.mass_kg: 112.94
+	.name: Shabazz Napier
+	.nicknames: "Ivan Drago"
+	.place_of_birth: Cartersville
+	.schools_attended: "University of North Carolina Wilmington"
+	.properties: 
+
+Node Type: Position
+Properties:
+	.aliases: "Guard-forward"
+	.description: one of the five positions in a regulation basketball game
+	.name: swingman
+	.properties: 
+
+Node Type: Team
+Properties:
+	.aliases: "Heat"
+	.description: National Basketball Association team in San Francisco, California
+	.head_coach: Terry Stotts
+	.inception_year: 1945
+	.name: Philadelphia 76ers
+	.owners: "Bob Breitbard, Leslie Alexander, Maloof family, Tilman J. Fertitta"
+	.properties: 
+
+Node Type: Venue
+Properties:
+	.aliases: "Milwaukee Bucks Arena, Wisconsin Entertainment and Sports Center"
+	.description: arena at Southern Methodist University
+	.name: Edgerton Park Arena
+	.properties: 

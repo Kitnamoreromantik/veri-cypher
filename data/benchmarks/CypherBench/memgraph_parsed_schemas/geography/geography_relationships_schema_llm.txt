@@ -1,0 +1,19 @@
+Type: flowsInto
+  - (:River)-[:flowsInto]->(:Lake)
+  - (:River)-[:flowsInto]->(:Ocean)
+  - (:River)-[:flowsInto]->(:River)
+
+Type: flowsThrough
+  - (:River)-[:flowsThrough]->(:Country)
+
+Type: locatedIn
+  - (:Country)-[:locatedIn]->(:Continent)
+  - (:DrainageBasin)-[:locatedIn]->(:Country)
+  - (:Lake)-[:locatedIn]->(:Country)
+  - (:Mountain)-[:locatedIn]->(:Country)
+
+Type: partOf
+  - (:Lake)-[:partOf]->(:DrainageBasin)
+  - (:Mountain)-[:partOf]->(:MountainRange)
+  - (:MountainRange)-[:partOf]->(:MountainRange)
+  - (:River)-[:partOf]->(:DrainageBasin)

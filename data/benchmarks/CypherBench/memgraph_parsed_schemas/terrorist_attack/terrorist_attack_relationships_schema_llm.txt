@@ -1,0 +1,11 @@
+Type: employs
+  - (:TerroristAttack)-[:employs]->(:Weapon)
+
+Type: occursIn
+  - (:TerroristAttack)-[:occursIn]->(:Country)
+
+Type: perpetratedBy
+  - (:TerroristAttack)-[:perpetratedBy]->(:Terrorist)
+
+Type: targets
+  - (:TerroristAttack)-[:targets]->(:Target)

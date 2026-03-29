@@ -1,0 +1,132 @@
+[
+  {
+    "qid": "f5b4e598-1e94-452f-bff5-8f56ab44d707",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "special_comparison",
+      "match_cypher": "MATCH (n<name,$prop>),(m0<name,$prop>)",
+      "return_pattern_id": "n_m0_comparison_boolean",
+      "return_cypher": "${match_cypher} RETURN n.${prop} = m0.${prop} AS answer"
+    },
+    "question": "Do Wipeout and Chris Bradley share the same gender?",
+    "answer": "[[true]]",
+    "code": "MATCH (n:Character {name: 'Wipeout'}), (m0:Character {name: 'Chris Bradley'}) RETURN n.gender = m0.gender AS answer"
+  },
+  {
+    "qid": "6036ecb5-178e-4da8-ba08-5dbca395f396",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "special_union",
+      "match_cypher": "CALL { MATCH (n)-[r0]->(m0<name>) RETURN n, m0 as m UNION MATCH (n)<-[r1]-(m1<name>) RETURN n, m1 as m }",
+      "return_pattern_id": "n_union_count",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN count(n)"
+    },
+    "question": "How many characters either have Cao Cao as their father or killed Wu Lan?",
+    "answer": "[[7]]",
+    "code": "CALL { MATCH (n:Character)-[r0:hasFather]->(m0:Character {name: 'Cao Cao'}) RETURN n, m0 as m UNION MATCH (n:Character)<-[r1:killedBy]-(m1:Character {name: 'Wu Lan'}) RETURN n, m1 as m } WITH DISTINCT n RETURN count(n)"
+  },
+  {
+    "qid": "e0cb7c63-f9f1-4d3f-b58a-ab2e17832e93",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "basic_(n)=(m0)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0),(n)<-[r1]-(m0)",
+      "return_pattern_id": "n_agg",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN ${agg_clause}"
+    },
+    "question": "How many creators are there of characters who killed their spouse?",
+    "answer": "[[2]]",
+    "code": "MATCH (n:Character)<-[r0:killedBy]-(m0:Character),(n:Character)<-[r1:hasSpouse]-(m0:Character) WITH DISTINCT n RETURN count(DISTINCT n.creator)"
+  },
+  {
+    "qid": "861b8658-aa79-4c5c-b0bf-a61d2a9f7562",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "basic_(n)-(m0)-(m1*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0)<-[r1]-(m1<name>)",
+      "return_pattern_id": "n_name",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name"
+    },
+    "question": "Who are the individuals that killed the spouse of Petyr Baelish?",
+    "answer": "[[\"Petyr Baelish\"]]",
+    "code": "MATCH (n:Character)<-[r0:killedBy]-(m0:Character)<-[r1:hasSpouse]-(m1:Character {name: 'Petyr Baelish'}) WITH DISTINCT n RETURN n.name"
+  },
+  {
+    "qid": "124ef91a-7592-44f2-bc1a-766d459b5077",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "basic_(n)-(m0)-(m1*)",
+      "match_cypher": "MATCH (n)-[r0]->(m0)<-[r1]-(m1<name>)",
+      "return_pattern_id": "n_name_prop",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name, n.${prop}"
+    },
+    "question": "Who are the characters married to Jean Grey's mother, and who created them?",
+    "answer": "[[\"John Grey\", \"Stan Lee\"]]",
+    "code": "MATCH (n:Character)-[r0:hasSpouse]->(m0:Character)<-[r1:hasMother]-(m1:Character {name: 'Jean Grey'}) WITH DISTINCT n RETURN n.name, n.creator"
+  },
+  {
+    "qid": "2ca64126-4d4a-4b65-9aaa-4f96af2124fb",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "basic_(n)-(m0)-(m1*)",
+      "match_cypher": "MATCH (n)<-[r0]-(m0)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_where",
+      "return_cypher": "${match_cypher} WITH DISTINCT n WHERE ${condition} RETURN n.name"
+    },
+    "question": "What are the names of students of those killed by Yuno Gasai and are not serial killers by occupation?",
+    "answer": "[[\"Yukiteru Amano\"]]",
+    "code": "MATCH (n:Character)<-[r0:hasStudent]-(m0:Character)-[r1:killedBy]->(m1:Character {name: 'Yuno Gasai'}) WITH DISTINCT n WHERE NOT 'serial killer' IN n.occupation RETURN n.name"
+  },
+  {
+    "qid": "5efc62f0-a3ed-458d-8e09-287d30dd4a4f",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "basic_(n)",
+      "match_cypher": "MATCH (n)",
+      "return_pattern_id": "n_agg",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN ${agg_clause}"
+    },
+    "question": "How many distinct organizations are there?",
+    "answer": "[[1744]]",
+    "code": "MATCH (n:Organization) WITH DISTINCT n RETURN count(DISTINCT n)"
+  },
+  {
+    "qid": "bfd47880-61b2-493b-9503-311d8fa87055",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "special_optional-match",
+      "match_cypher": "MATCH (n)<-[r1]-(m1<name>) OPTIONAL MATCH (n)<-[r0]-(m0)",
+      "return_pattern_id": "n_m0_group_by_count",
+      "return_cypher": "${match_cypher} WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+    },
+    "question": "What are the names of all locations where the Night's Watch is based, and how many characters have died in each of those locations?",
+    "answer": "[[\"Kirky Hassary\", 5], [\"Wall\", 0]]",
+    "code": "MATCH (n:Location)<-[r1:basedIn]-(m1:Organization {name: 'Night\\'s Watch'}) OPTIONAL MATCH (n:Location)<-[r0:diedIn]-(m0:Character) WITH n, count(DISTINCT m0) AS num RETURN n.name, num"
+  },
+  {
+    "qid": "a9d8e736-6348-400c-bb15-6a5de9975f4f",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "basic_(n)",
+      "match_cypher": "MATCH (n)",
+      "return_pattern_id": "n_name",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name"
+    },
+    "question": "What are the names of the locations?",
+    "answer": "[[\"United World Building\"], [\"Night City\"], [\"Earth-X\"], [\"Xiaoxiang Guan\"], [\"Pasaana\"], [\"Ajan Kloss\"], [\"Fortress of Sanctuary\"], [\"Haruun Kal\"], [\"Felucia\"], [\"Caradhras\"], [\"Scipio\"], [\"Slabside Penitentiary\"], [\"Juru\"], [\"CatCo Worldwide Media offices\"], [\"Candy Kingdom\"], [\"Land of Ooo\"], [\"Hub Island\"], [\"Pleasantview\"], [\"Mars in Adventure Time\"], [\"Yara\"], [\"Esperanza\"], [\"Dooville\"], [\"Tarantia\"], [\"Kordava\"], [\"Arenjun\"], [\"Shizi Street\"], [\"Yag\"], [\"Pictish Islands\"], [\"Corellia\"], [\"Qinghe County\"], [\"Yangong Temple\"], [\"Sajiadian\"], [\"Ximen Mansion\"], [\"Zhang Mansion\"], [\"Shoubeifu\"], [\"Chen Mansion\"], [\"Li Ping'er House in the Ximen Mansion\"], [\"Pan Jinlian House in the Ximen Mansion\"], [\"Wu Dalang House, Xianxi Street\"], [\"Wu Dalang House\"], [\"Qinghe County\"], [\"Shenjing\"], [\"Yangzhou\"], [\"Rongguo Mansion\"], [\"Ningguo Mansion\"], [\"Jinling City\"], [\"Tiekan Temple\"], [\"Betazed\"], [\"Stygga Castle\"], [\"Vulcan\"], [\"Terminus\"], [\"Essos\"], [\"Xuanzhen Guan\"], [\"Knittingham Puppy Farm\"], [\"Li's Inn\"], [\"New House, Xiaohuazhi Street\"], [\"Jia Dairu House\"], [\"Shilitun\"], [\"Grandmother Jia House\"], [\"Wang Xifeng House\"], [\"Qin Keqing House\"], [\"Quiet House in the Northeast, Rongguo Mansion\"], [\"East Wing\"], [\"Wu Gui House\"], [\"Qin Zhong House\"], [\"Hua Zifang House\"], [\"Looney Tune Land\"], [\"Shrek's swamp\"], [\"Siqi House\"], [\"Shijiacun\"], [\"Republic of San Magnolia\"], [\"Weizhou\"], [\"Qingzhou\"], [\"Waguan Temple\"], [\"Daming Fu\"], [\"Bianliang\"], [\"Kaifeng Fu\"], [\"Cangzhou\"], [\"Liangshanpo\"], [\"Yishui County\"], [\"Mount Liang\"], [\"Zhongyitang\"], [\"Yuncheng County\"], [\"Shijie Village\"], [\"Jizhou\"], [\"Baozhu Temple\"], [\"Songjiacun\"], [\"Site or Area that SCP - Containment Breach takes place in\"], [\"Yunzhou\"], [\"Shizi Bridge\"], [\"Willows\"], [\"Yuanyanglou\"], [\"Mayuan\"], [\"Fen'an\"], [\"Qingfeng Mountain Camp\"], [\"Suzhou\"], [\"Jiangzhou\"], [\"Yue Temple, Tai'an Zhou\"], [\"Hongdu\"], [\"Jiankangfu\"], [\"Huandao Village\"], [\"Luthadel\"], [\"Li Gui House\"], [\"Sizhou\"], [\"Mount Cuiping\"], [\"Gaotang Zhou\"], [\"Zhujiazhuang\"], [\"Zhongshan Fu\"], [\"Hujiazhuang\"], [\"Dengzhou\"], [\"Chai Huangcheng House\"], [\"Huayin County\"], [\"Xiyue Temple\"], [\"Zengtoushi\"], [\"Youzhou\"], [\"Siliu Village\"], [\"Mount Niutou\"], [\"Tanzhou\"], [\"Miyun County\"], [\"Yutian County\"], [\"Qingshiyu\"], [\"Mount Fang\"], [\"Yongqing County\"], [\"Muzhou\"], [\"Runzhou\"], [\"Dusong Pass\"], [\"Shezhou\"], [\"Qingxi County\"], [\"Hangzhou\"], [\"Changzhou\"], [\"Huzhou\"], [\"Xuanzhou\"], [\"Wulong Mountains\"], [\"Dingpu Village\"], [\"Changshu\"], [\"Kunshan\"], [\"Xiuzhou\"], [\"Deqing County\"], [\"Beiguan Gate\"], [\"Yongjin Gate\"], [\"Caishi Gate\"], [\"Houchao Gate\"], [\"Yulingguan\"], [\"Liuhe Temple\"], [\"Chuzhou\"], [\"Liao'erwa\"], [\"Rook Islands\"], [\"Domino City\"], [\"Sumeru\"], [\"Dongjing\"], [\"City of Eos\"], [\"Mengzhou\"], [\"Raccoon City\"], [\"Shizi Street House\"], [\"Ying Bojue House\"], [\"Zhang Shilian House\"], [\"Laiwang House in Ximen Qing Mansion\"], [\"Song Ren House\"], [\"Huzhou\"], [\"Aquilonia\"], [\"Shanwan\"], [\"Feng Huai House\"], [\"Fu Ming House\"], [\"Gondolin\"], [\"Erfang in the Chen Mansion\"], [\"Xishufang\"], [\"Limbo\"], [\"Saint Denis\"], [\"New Home\"], [\"Vault 21\"], [\"The Abyss\"], [\"The Commonwealth\"], [\"Ebbing\"], [\"Vice City\"], [\"Durin\\u2019s Stone\"], [\"Squeez-E-Mart\"], [\"Utapau\"], [\"Soul Society\"], [\"Duckburg\"], [\"Taur-nu-Fuin\"], [\"Brighton\"], [\"Resembool\"], [\"Sacae\"], [\"Luoyang\"], [\"Xuzhou\"], [\"Jizhou\"], [\"Jingzhou\"], [\"Yangzhou\"], [\"Jiangxia\"], [\"Quyang\"], [\"Wancheng\"], [\"Wujun\"], [\"Kuaiji\"], [\"Xiapi\"], [\"Changsha\"], [\"Hejian\"], [\"Mount Beimang\"], [\"Chenggao\"], [\"Beihai\"], [\"Sishui Pass\"], [\"Lingling\"], [\"Hulao Pass\"], [\"Chang'an\"], [\"Xingyang\"], [\"Xiangyang\"], [\"Fancheng\"], [\"Mount Xian\"], [\"Chencang\"], [\"Liaodong\"], [\"Shouchun\"], [\"Dingtao\"], [\"Xudu\"], [\"Lujiang\"], [\"Danyang\"], [\"Moling\"], [\"Yizhou\"], [\"Hanzhong\"], [\"Baimenlou\"], [\"Yejun\"], [\"Baima\"], [\"Yanjin\"], [\"Dongling Pass\"], [\"Zhenguo Temple\"], [\"Huazhou\"], [\"Mount Woniu\"], [\"Gucheng\"], [\"Yuqing Guan\"], [\"Wuchao\"], [\"Cangting\"], [\"Rangshan\"], [\"Handan\"], [\"Nanpi\"], [\"Yizhou\"], [\"Xiangping\"], [\"Xinye\"], [\"Wuzhangyuan\"], [\"Chibi\"], [\"Wulin\"], [\"Hefei\"], [\"Yiling\"], [\"Yidu\"], [\"Wuling\"], [\"Guiyang\"], [\"Nanxu\"], [\"Zigui\"], [\"Tongguan\"], [\"Weinan\"], [\"Jixian\"], [\"Langzhong\"], [\"Fucheng\"], [\"Chengdu\"], [\"Jiameng Pass\"], [\"Ruxukou\"], [\"Luoxian\"], [\"Luofengpo\"], [\"Mianzhu\"], [\"Mount Qi\"], [\"Yangping Pass\"], [\"Nanzheng\"], [\"Nan'an\"], [\"Mount Dingjun\"], [\"Mount Tiandang\"], [\"Xiegu\"], [\"Zengkouchuan\"], [\"Maicheng\"], [\"Xincheng\"], [\"Yong'an Palace\"], [\"Xiping Pass\"], [\"Jiashanyu\"], [\"Yinkengdong\"], [\"Sanjiangcheng\"], [\"Panshegu\"], [\"Mount Fengming\"], [\"Jigu\"], [\"Mumendao\"], [\"Shenxian\"], [\"Heilong River\"], [\"Jiangyou\"], [\"St Mungo's Hospital for Magical Maladies and Injuries\"], [\"Hyrule\"], [\"Chamber of Secrets\"], [\"Phantom Zone\"], [\"Apokolips\"], [\"Thanagar\"], [\"District 12\"], [\"District 4\"], [\"District 1\"], [\"District 2\"], [\"District 3\"], [\"District 5\"], [\"District 7\"], [\"District 8\"], [\"District 11\"], [\"Daxam\"], [\"Star City\"], [\"Metropolis\"], [\"Helicon\"], [\"Saffron City\"], [\"Springfield\"], [\"New Bark Town\"], [\"Neotrantor\"], [\"Far Far Away\"], [\"Hogwarts grounds\"], [\"Cloudsdale\"], [\"Capital City\"], [\"Crystal Empire\"], [\"Helm's Deep\"], [\"Florrum\"], [\"Mystic Falls\"], [\"Titan\"], [\"Mount Huaguo\"], [\"Durla\"], [\"Londinium\"], [\"Twinleaf Town\"], [\"Osiris\"], [\"Hera\"], [\"Dyton\"], [\"Silverhold\"], [\"Meridian\"], [\"Korugar\"], [\"Ithilien\"], [\"Vaniville Town\"], [\"Gladden Fields\"], [\"New New York\"], [\"Scadrial\"], [\"King's Landing\"], [\"Cintra\"], [\"Astronomy tower\"], [\"Death Star\"], [\"Kamuroch\\u014d\"], [\"Dimrost\"], [\"Baldur's Gate\"], [\"Reunited Kingdom\"], [\"Edoras\"], [\"Dol Amroth\"], [\"Department of Mysteries\"], [\"Gunderland\"], [\"Pelennor Fields\"], [\"Korriban\"], [\"Winterfell\"], [\"Changban Bridge\"], [\"N\\u00famenor\"], [\"Great Hall\"], [\"Gondor\"], [\"Mandalore\"], [\"Nurmengard\"], [\"Rivendell\"], [\"The Shire\"], [\"Starkiller Base (Ilum)\"], [\"Rohan\"], [\"Dagorlad\"], [\"Czarnia\"], [\"Quahog\"], [\"Pallet Town\"], [\"Telos IV\"], [\"Planet Vegeta\"], [\"Lossarnach\"], [\"Bikini Bottom\"], [\"Bajor\"], [\"Brethil\"], [\"Cuivi\\u00e9nen\"], [\"Ahch-To\"], [\"Colu\"], [\"Tamaran\"], [\"Coast City\"], [\"Menzoberranzan\"], [\"Mould-on-the-Wold\"], [\"Smallville\"], [\"\\u00dcberwald\"], [\"Amon Hen\"], [\"Bunnyburrow\"], [\"Latveria\"], [\"Caladan\"], [\"Melnibon\\u00e9\"], [\"Sunnydale\"], [\"Forbidden Forest\"], [\"La Valette Castle\"], [\"Chandrila\"], [\"National City\"], [\"Aldburg\"], [\"Lian Yu\"], [\"Townsville\"], [\"Dimrill Dale\"], [\"Naboo\"], [\"Hyperion Hotel\"], [\"Dunharrow\"], [\"Nevrast\"], [\"Asgard\"], [\"Cimmeria\"], [\"Wakanda\"], [\"Tumhalad\"], [\"San Fierro\"], [\"Meduseld\"], [\"Los Santos\"], [\"Cato Neimoidia\"], [\"Hogwarts Castle\"], [\"Ilvermorny Castle\"], [\"Shell Cottage\"], [\"Paradiso Hotel & Casino\"], [\"Themyscira\"], [\"The Chalk\"], [\"Narnia\"], [\"Stygia\"], [\"Karakura\"], [\"Twin Peaks\"], [\"Scarif\"], [\"Land of Wind\"], [\"Malfoy Manor\"], [\"Hope County\"], [\"Teiglin\"], [\"Minas Tirith\"], [\"Lothl\\u00f3rien\"], [\"Capital City\"], [\"Malastare\"], [\"Polis Massa\"], [\"Little Hangleton\"], [\"Godric's Hollow\"], [\"Gringotts\"], [\"Death Chamber\"], [\"Melmac\"], [\"Memnon\"], [\"Number 12, Grimmauld Place\"], [\"Eithel Sirion\"], [\"Shrieking Shack\"], [\"Spinner's End\"], [\"Santa Prisca\"], [\"Skaro\"], [\"Caprica\"], [\"Westeros\"], [\"Atlantis\"], [\"Blue Valley\"], [\"Canterlot\"], [\"Gallifrey\"], [\"Hypori\"], [\"Gorilla City\"], [\"Hell\"], [\"S.T.A.R. Labs\"], [\"Derry\"], [\"Celestic Town\"], [\"Myrkr\"], [\"Nanda Parbat\"], [\"Tarn Aeluin\"], [\"New Genesis\"], [\"Ponyville\"], [\"Tomoeda\"], [\"Four Island\"], [\"Suicide Slum\"], [\"Titan\"], [\"Vaes Dothrak\"], [\"Winath\"], [\"Dragonstone\"], [\"Athkatla\"], [\"Room of Requirement\"], [\"Atlantis\"], [\"Tarsonis\"], [\"Binaries\"], [\"Candlekeep\"], [\"Haven City\"], [\"Spargus\"], [\"Hawkins\"], [\"Metroville\"], [\"Nomanisan\"], [\"Trantor\"], [\"Tower of Joy\"], [\"The North\"], [\"The Crownlands\"], [\"The Iron Islands\"], [\"The Riverlands\"], [\"The Reach\"], [\"The Stormlands\"], [\"Dorne\"], [\"Great Sept of Baelor\"], [\"Hosnian Prime\"], [\"Steelport\"], [\"Stilwater\"], [\"Carcer City\"], [\"Kalandan Outpost\"], [\"Brythunia\"], [\"Eyrie\"], [\"Casterly Rock\"], [\"Pyke\"], [\"Riverrun\"], [\"Twins\"], [\"Red Keep\"], [\"Storm's End\"], [\"Highgarden\"], [\"Oldtown\"], [\"Sunspear\"], [\"Beyond the Wall\"], [\"Greywater Watch\"], [\"Horn Hill\"], [\"Volantis\"], [\"Braavos\"], [\"Lys\"], [\"Meereen\"], [\"Kirky Hassary\"], [\"Harrenhal\"], [\"Wall\"], [\"Badlands\"], [\"Kandor\"], [\"Kaminar\"], [\"Koth\"], [\"Carcer City Mall\"], [\"Gaunt Shack\"], [\"Thahabi Village\"], [\"Tacsiir Prison\"], [\"Mujtama Metro\"], [\"Marhaba Bazaar\"], [\"Anu Airbase\"], [\"Amm Plaza Hotel\"], [\"Nemedia\"], [\"Coolsville\"], [\"Ophir\"], [\"13 Dead End Lane\"], [\"Queyta\"], [\"Turan\"], [\"Zamora\"], [\"Zingara\"], [\"Trumbull Valley\"], [\"The Ark\"], [\"Krypton\"], [\"Harvester\"], [\"Sothoryos\"], [\"Dreadfort\"], [\"Skag Gully\"], [\"The Arid Badlands\"], [\"Giedi Prime\"], [\"Sanctuary\"], [\"Liberty City\"], [\"Argo City\"], [\"Kryptonopolis\"], [\"Mary Geoise\"], [\"Ryloth\"], [\"Luna\"], [\"Ocampa\"], [\"Los Santos\"], [\"Harrowgate\"], [\"New Vulcan\"], [\"Terlina III\"], [\"Thalia Amphitheatre\"], [\"Myth Drannor\"], [\"Land of Fire\"], [\"Hereva\"], [\"Azkaban\"], [\"Coruscant\"], [\"Liberty City\"], [\"Tatooine\"], [\"Mos Eisley Cantina\"], [\"Gotham City\"], [\"Cair Paravel\"], [\"Ryker's Island\"], [\"Rura Penthe\"], [\"Erui\"], [\"SimNation\"], [\"Kashyyyk\"], [\"Fords of Isen\"], [\"Chalna\"], [\"Tenebrume\"], [\"Thalarion\"], [\"Mount Wundagore\"], [\"Xandar\"], [\"Atlantis\"], [\"Mustafar\"], [\"Kamino\"], [\"Diagon Alley\"], [\"Geonosis\"], [\"Yavin IV\"], [\"Korhal\"], [\"Barad-d\\u00fbr\"], [\"Messaline\"], [\"Dagobah\"], [\"Lothal\"], [\"Freecloud\"], [\"Vergessen\"], [\"Time Bureau headquarters\"], [\"Synnax\"], [\"Comporellon\"], [\"Gimmelshtump\"], [\"Haudh-en-Ndengin\"], [\"Sodden\"], [\"Mygeeto\"], [\"Vengerberg\"], [\"Vizima\"], [\"Arrakis\"], [\"Solaria\"], [\"Exegol\"], [\"Mos Eisley\"], [\"Mos Espa\"], [\"Central City\"], [\"Hill Valley\"], [\"Kaznia\"], [\"Heyworld\"], [\"San Francisco\"], [\"Sinom\"]]",
+    "code": "MATCH (n:Location) WITH DISTINCT n RETURN n.name"
+  },
+  {
+    "qid": "0f65691e-4273-47f7-abf3-f677bf6238a4",
+    "graph": "fictional_character",
+    "from_template": {
+      "match_category": "basic_(n)-(m0*),(n)-(m1*)",
+      "match_cypher": "MATCH (n)-[r0]->(m0<name>),(n)-[r1]->(m1<name>)",
+      "return_pattern_id": "n_name_prop",
+      "return_cypher": "${match_cypher} WITH DISTINCT n RETURN n.name, n.${prop}"
+    },
+    "question": "What are the names and countries of citizenship of characters who died in King's Landing and have Jeyne Lannister as their mother?",
+    "answer": "[[\"Tywin Lannister\", [\"Seven Kingdoms\"]]]",
+    "code": "MATCH (n:Character)-[r0:diedIn]->(m0:Location {name: 'King\\'s Landing'}),(n:Character)-[r1:hasMother]->(m1:Character {name: 'Jeyne Lannister'}) WITH DISTINCT n RETURN n.name, n.country_of_citizenship"
+  }
+]

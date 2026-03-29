@@ -1,0 +1,17 @@
+Type: basedIn
+  - (:Company)-[:basedIn]->(:Country)
+
+Type: foundedBy
+  - (:Company)-[:foundedBy]->(:Person)
+
+Type: hasBoardMember
+  - (:Company)-[:hasBoardMember]->(:Person)
+
+Type: hasCEO
+  - (:Company)-[:hasCEO]->(:Person)
+
+Type: operatesIn
+  - (:Company)-[:operatesIn]->(:Industry)
+
+Type: subsidiaryOf
+  - (:Company)-[:subsidiaryOf]->(:Company)

@@ -1,0 +1,2 @@
+Now, the query to extract the ALL the above specified named entities from IS:
+{query}

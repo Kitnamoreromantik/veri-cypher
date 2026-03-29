@@ -1,0 +1,44 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: Country
+Properties:
+	.aliases: "Holland, NED, NL, Nederland, Netherlands (after 1945), nl, the Netherlands, 🇳🇱"
+	.description: country in Northern Europe
+	.name: Libya
+	.properties: 
+
+Node Type: Target
+Properties:
+	.aliases: "ADOLFO SUÁREZ MADRID-BARAJAS, Adolfo Suarez Madrid-Barajas, Barajas Airport, LEMD, MAD, Madrid-Barajas, Madrid-Barajas Airport"
+	.description: area in the London Borough of Ealing, England, UK
+	.name: The Tropical Inn Hotel
+	.properties: 
+
+Node Type: Terrorist
+Properties:
+	.aliases: "Brenton Harrison Tarrant"
+	.country_of_citizenship: "Kingdom of the Netherlands, Morocco"
+	.date_of_birth: 1930-06-20
+	.description: Italian former terrorist (born 1949)
+	.gender: male
+	.name: Lors Doukaev
+	.place_of_birth: Rikshospitalet
+	.properties: 
+
+Node Type: TerroristAttack
+Properties:
+	.aliases: "2011 Norway attack, 2011 Norway terrorist attacks, 2011 Oslo attacks, 2011 Oslo bomb, 2011 Oslo bombing, 2011 Oslo explosion, 2011 Utøya shooting, 2011 bomb in Oslo, 2011 explosion in Oslo, 2011 norway bombing, At least 85 dead in shooting at Norwegian youth camp, Norway terrorist attack, Oslo 2011 bomb attack, Oslo bombing, Oslo explosion, Oslo explosion, 2011, Utoya terrorist attack, Utøya shooting"
+	.date: 2011-05-15
+	.description: 2011 terrorist attack in Hodh Ech Chargui, Mauritania
+	.locations: "Arjuna"
+	.name: Killing of Aisha al-Rabi
+	.number_of_deaths: 30
+	.number_of_injuries: 139
+	.properties: 
+
+Node Type: Weapon
+Properties:
+	.aliases: "projectile"
+	.description: type of selective fire rifle
+	.name: semi-automatic pistol
+	.properties: 

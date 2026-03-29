@@ -1,0 +1,12 @@
+📥 Input:
+User question:
+{user_question}
+
+Evaluator feedback:
+{evaluator_feedback}
+
+Validation feedback:
+{validation_feedback}
+
+📤 Output format:
+<single clear instruction that reflects syntax, logical and factual corrections>

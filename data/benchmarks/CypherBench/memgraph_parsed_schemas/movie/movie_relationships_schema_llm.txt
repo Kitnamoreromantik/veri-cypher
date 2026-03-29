@@ -1,0 +1,26 @@
+Type: directedBy
+  - (:Movie)-[:directedBy]->(:Person)
+
+Type: hasCastMember
+  - (:Movie)-[:hasCastMember]->(:Person)
+
+Type: hasGenre
+  - (:Movie)-[:hasGenre]->(:Genre)
+
+Type: originatesFrom
+  - (:Movie)-[:originatesFrom]->(:Country)
+
+Type: partOfSeries
+  - (:Movie)-[:partOfSeries]->(:FilmSeries)
+
+Type: producedBy
+  - (:Movie)-[:producedBy]->(:ProductionCompany)
+
+Type: receivesAward
+  - (:Movie)-[:receivesAward]->(:Award)
+
+Type: releasedIn
+  - (:Movie)-[:releasedIn]->(:Country)
+
+Type: writtenBy
+  - (:Movie)-[:writtenBy]->(:Person)

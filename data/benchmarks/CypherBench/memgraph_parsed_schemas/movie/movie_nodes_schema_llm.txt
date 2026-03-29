@@ -1,0 +1,53 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: Award
+Properties:
+	.aliases: "BIFA awards"
+	.description: award category of the Japanese Academy Award
+	.name: Nordic Council Film Prize
+	
+Node Type: Country
+Properties:
+	.aliases: "CAF, CAR, Centrafrique, Ködörösêse tî Bêafrîka, Republique centrafricaine, République centrafricaine, cf, 🇨🇫"
+	.description: sovereign state situated on an archipelago in the Indian Ocean off the eastern coast of Africa
+	.name: Ethiopia
+
+Node Type: FilmSeries
+Properties:
+	.aliases: "Friday the 13th (film series)"
+	.description: 2000-2007 Three films directed by Christian Petzold
+	.name: Poison Ivy
+
+Node Type: Genre
+Properties:
+	.aliases: "Mexican erotic comedy, ficheras film, ficheras movie, file movie, sexicomedia"
+	.description: genre of anime and manga
+	.name: transgender film
+
+Node Type: Movie
+Properties:
+	.aliases: "Bread and Alley"
+	.description: 2015 film by Yan Han
+	.filming_location: "California, Malibu, New Mexico, Santa Monica"
+	.global_box_office_usd: 13085023.0
+	.name: Dolken
+	.original_language: "Bangla, English, Hindi, Mandarin, Spanish, Standard Mandarin"
+	.runtime_minute: 4.42
+
+Node Type: Person
+Properties:
+	.aliases: "Alfonso Sanchez Fernandez"
+	.country_of_citizenship: "Israel, Kingdom of Denmark"
+	.date_of_birth: 1908-12-29
+	.date_of_death: 1984-05-13
+	.description: Polish-Canadian reality tv personality, actor, chef and model
+	.gender: bigender
+	.name: Mabel Stark
+	.place_of_birth: Hachimantai
+
+Node Type: ProductionCompany
+Properties:
+	.aliases: "Armata, Cannon Cinemas, Cannon Films, Golan-Globus, The Cannon Group, Inc."
+	.country: Turkmenistan
+	.description: Swiss film production company
+	.name: Goëss Film

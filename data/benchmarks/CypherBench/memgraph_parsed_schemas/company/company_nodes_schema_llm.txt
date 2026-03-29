@@ -1,0 +1,31 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: Company
+Properties:
+	.aliases: "Beira and Mashonaland Railway"
+	.description: Fox television affiliate in Charleston, South Carolina, United States
+	.launch_year: 1741
+	.name: Sociedade Brasileira Para o Desenvolvimento da Pesquisa em Cirurgia
+
+Node Type: Country
+Properties:
+	.aliases: "BAH, Bahama Islands, Bahamas, Commonwealth of the Bahamas, bs, 🇧🇸"
+	.description: island country in East Asia
+	.name: Guinea-Bissau
+
+Node Type: Industry
+Properties:
+	.aliases: "photonics industry"
+	.description: part of the tertiary sector of the economy; the commercial industry of transporting people and goods
+	.name: haute couture
+
+Node Type: Person
+Properties:
+	.aliases: "Jehangir Ratanji Dadabhoy Tata"
+	.country_of_citizenship: "Belgium, United States of America"
+	.date_of_birth: 1972-11-21
+	.date_of_death: 1940-06-07
+	.description: CEO of Enel X
+	.gender: female
+	.name: Forrest Lucas
+	.place_of_birth: Hancock

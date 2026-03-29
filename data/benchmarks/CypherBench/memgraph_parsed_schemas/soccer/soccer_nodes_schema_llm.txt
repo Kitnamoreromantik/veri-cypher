@@ -1,0 +1,57 @@
+Each node type includes properties hierarchy divided by '.' and sampled examples of each property values.
+
+Node Type: Award
+Properties:
+	.aliases: "Captains Ball"
+	.description: "annual award for best US womens college soccer player"
+	.name: Slovenian Athletes Hall of Fame
+	.properties: 
+
+Node Type: Club
+Properties:
+	.aliases: "KAC Kenitra"
+	.country: Suriname
+	.description: "Pakistani womens football team"
+	.head_coach: Jim Goodwin
+	.inception_year: 1875
+	.name: Quality Distributors
+	.owners: "Esfahan Steel Company"
+	.properties: 
+
+Node Type: League
+Properties:
+	.aliases: "K.P.L"
+	.description: former soccer league in the United States (1978–1992)
+	.name: Scottish Football League Third Division
+	.properties: 
+
+Node Type: Player
+Properties:
+	.aliases: "Timmi Hvidtfeldt Johansen"
+	.country_of_citizenship: "Finland, Italy"
+	.date_of_birth: 1996-01-23
+	.date_of_death: 1993-10-09
+	.description: association football player (1924-1998)
+	.footedness: left-footedness
+	.gender: non-binary
+	.height_cm: 168.5
+	.mass_kg: 66.0
+	.name: Vladimir Klaić
+	.nicknames: "Engerdalsprinsen, Skikongen"
+	.place_of_birth: Krasnye Tkachi
+	.schools_attended: "Mt. Carmel High School, University of San Diego"
+	.properties: 
+
+Node Type: Position
+Properties:
+	.aliases: "left wing forward, right wing forward, wing forward"
+	.description: team captain of an association football team
+	.name: left winger
+	.properties: 
+
+Node Type: Venue
+Properties:
+	.aliases: "Estadio Leon, Estadio León, Guanajuato Stadium, Leon Stadium, Nou Camp, Nou Camp Stadium"
+	.description: football stadium in Fife, Scotland, UK
+	.name: Centre Park
+	.properties: 

@@ -1,0 +1,30 @@
+Type: basedIn
+  - (:Organization)-[:basedIn]->(:Location)
+
+Type: bornIn
+  - (:Character)-[:bornIn]->(:Location)
+
+Type: diedIn
+  - (:Character)-[:diedIn]->(:Location)
+
+Type: fromUniverse
+  - (:Character)-[:fromUniverse]->(:FictionalUniverse)
+  - (:Organization)-[:fromUniverse]->(:FictionalUniverse)
+
+Type: hasFather
+  - (:Character)-[:hasFather]->(:Character)
+
+Type: hasMother
+  - (:Character)-[:hasMother]->(:Character)
+
+Type: hasSpouse
+  - (:Character)-[:hasSpouse]->(:Character)
+
+Type: hasStudent
+  - (:Character)-[:hasStudent]->(:Character)
+
+Type: killedBy
+  - (:Character)-[:killedBy]->(:Character)
+
+Type: memberOf
+  - (:Character)-[:memberOf]->(:Organization)
