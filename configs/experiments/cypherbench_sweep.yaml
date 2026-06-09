@@ -1,0 +1,144 @@
+experiment:
+  name: cypherbench_sweep
+  output_root: experimental_results/CypherBench_parallel
+runtime:
+  debug_mode: false
+  max_query_generation_attempts: 3
+  max_llm_api_error_retries: 5
+  llm_request_timeout_seconds: 60
+
+memgraph:
+  host: 127.0.0.1
+  port: 7687
+  container_name: memgraph-mage
+  image: memgraph/memgraph-mage:3.3
+  docker_ports:
+    - "7687:7687"
+    - "7444:7444"
+  query_modules_dir: /usr/lib/memgraph/query_modules
+  import_procedure: import_util.json
+  start_lab_ui: true
+  docker_start_timeout_seconds: 120
+  docker_start_poll_seconds: 2
+  startup_timeout_seconds: 60
+  startup_poll_seconds: 2
+
+axes:
+  workflows:
+    - single_llm # query generator -> executor -> interpreter baseline
+    - veri_cypher # evaluator + validation feedback loop
+    - veri_cypher_no_entity_check # ablation: evaluator loop without entity-checking subgraph
+
+  llms:
+    - openrouter:qwen/qwen3-coder-next
+    # - openrouter:qwen/qwen3-235b-a22b-2507
+    - openrouter:deepseek/deepseek-v4-flash
+
+    # - openrouter:openai/gpt-5.5
+    # - openrouter:anthropic/claude-opus-4.8
+    # - openrouter:deepseek/deepseek-chat-v3.1
+    # - openrouter:z-ai/glm-5.1
+    # - openrouter:qwen/qwen3.7-max
+
+  datasets:
+    # TEST partition of CypherBench:
+    - company
+    - fictional_character
+    - flight_accident
+    - geography
+    - movie
+    - nba
+    - politics
+
+    # TRAIN partition of CypherBench:
+    # - art
+    # - biology
+    # - soccer
+    # - terrorist_attack
+
+prompts:
+  # query_generator_system: app/graph/nodes/query_generator/sys_query_generator.txt
+  query_generator_system: app/graph/nodes/query_generator/sys_query_generator_cypherbench_setup.txt
+
+  query_evaluator_system: app/llm/prompts/sys_query_evaluator.txt
+  query_evaluator_user: app/llm/prompts/usr_query_evaluator.txt
+
+  query_interpreter_system: app/graph/nodes/query_outcome_interpreter/sys_query_interpreter.txt
+
+  query_extractor_system: app/llm/prompts/validation_module/sys_query_entities_extractor.txt
+  query_extractor_user: app/llm/prompts/validation_module/usr_query_entities_extractor.txt
+
+  fix_instructor_system: app/llm/prompts/validation_module/sys_fix_instructor.txt
+  fix_instructor_user: app/llm/prompts/validation_module/usr_fix_instructor.txt
+
+  instructions_aggregator_system: app/llm/prompts/sys_instructions_aggregator.txt
+  instructions_aggregator_user: app/llm/prompts/usr_instructions_aggregator.txt
+
+datasets:
+  # TEST partition of CypherBench:
+  company:
+    input_path: data/benchmarks/CypherBench/ground_truth_test/company/company.json
+    graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/company/company_simplekg.json
+    nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/company/company_nodes_schema_llm.txt
+    relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/company/company_relationships_schema_llm.txt
+
+  fictional_character:
+    input_path: data/benchmarks/CypherBench/ground_truth_test/fictional_character/fictional_character.json
+    graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/fictional_character/fictional_character_simplekg.json
+    nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/fictional_character/fictional_character_nodes_schema_llm.txt
+    relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/fictional_character/fictional_character_relationships_schema_llm.txt
+
+  flight_accident:
+    input_path: data/benchmarks/CypherBench/ground_truth_test/flight_accident/flight_accident.json
+    graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/flight_accident/flight_accident_simplekg.json
+    nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/flight_accident/flight_accident_nodes_schema_llm.txt
+    relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/flight_accident/flight_accident_relationships_schema_llm.txt
+
+  geography:
+    input_path: data/benchmarks/CypherBench/ground_truth_test/geography/geography.json
+    graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/geography/geography_simplekg.json
+    nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/geography/geography_nodes_schema_llm.txt
+    relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/geography/geography_relationships_schema_llm.txt
+
+  movie:
+    input_path: data/benchmarks/CypherBench/ground_truth_test/movie/movie.json
+    graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/movie/movie_simplekg.json
+    nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/movie/movie_nodes_schema_llm.txt
+    relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/movie/movie_relationships_schema_llm.txt
+
+  nba:
+    input_path: data/benchmarks/CypherBench/ground_truth_test/nba/nba.json
+    graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/nba/nba_simplekg.json
+    nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/nba/nba_nodes_schema_llm.txt
+    relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/nba/nba_relationships_schema_llm.txt
+
+  politics:
+    input_path: data/benchmarks/CypherBench/ground_truth_test/politics/politics.json
+    graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/politics/politics_simplekg.json
+    nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/politics/politics_nodes_schema_llm.txt
+    relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/politics/politics_relationships_schema_llm.txt
+
+# TRAIN partition of CypherBench:
+# art:
+#   input_path: data/benchmarks/CypherBench/ground_truth_test/art/art.json
+#   graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/art/art_simplekg.json
+#   nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/art/art_nodes_schema_llm.txt
+#   relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/art/art_relationships_schema_llm.txt
+
+# biology:
+#   input_path: data/benchmarks/CypherBench/ground_truth_test/biology/biology.json
+#   graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/biology/biology_simplekg.json
+#   nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/biology/biology_nodes_schema_llm.txt
+#   relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/biology/biology_relationships_schema_llm.txt
+
+# soccer:
+#   input_path: data/benchmarks/CypherBench/ground_truth/soccer/soccer.json
+#   graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/soccer/soccer_simplekg.json
+#   nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/soccer/soccer_nodes_schema_llm.txt
+#   relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/soccer/soccer_relationships_schema_llm.txt
+
+# terrorist_attack:
+#   input_path: data/benchmarks/CypherBench/ground_truth/terrorist_attack/terrorist_attack.json
+#   graph_data_path: data/benchmarks/CypherBench/cypherbench_original/graphs/simplekg/memgraph_adjusted/terrorist_attack/terrorist_attack_simplekg.json
+#   nodes_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/terrorist_attack/terrorist_attack_nodes_schema_llm.txt
+#   relationships_schema_path: data/benchmarks/CypherBench/memgraph_parsed_schemas/terrorist_attack/terrorist_attack_relationships_schema_llm.txt

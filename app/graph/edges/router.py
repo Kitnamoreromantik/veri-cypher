@@ -1,35 +1,44 @@
-from utils.logger import log_banner, logger
 from ..states.state import MyState
-from rich import print
-from rich.panel import Panel
+from ..routing import (
+    ROUTE_ACCEPT,
+    ROUTE_REVISE_QUERY,
+    ROUTE_VALIDATE_ENTITIES,
+    infer_query_routing_decision,
+)
+from utils.logger import log_banner
+
 
 async def route_query(state: MyState):
     """
     Route back to the Query generator or finish based on feedback from the Query evaluator.
     """
-    log_banner("ROUTER", fill='-')
-    # logger.info(f"\nQuery status: {state.query_evaluation}")
-    if state.query_evaluation == "Accept":
+    log_banner("ROUTER", fill="-")
+    routing_decision = infer_query_routing_decision(
+        state.query_evaluation,
+        state.query_result,
+        state.query_routing_decision,
+    )
+    if routing_decision == ROUTE_ACCEPT:
         # print(Panel(
-        #     f"Accept", 
-        #     title="Router", 
-        #     title_align="left", 
+        #     f"Accept",
+        #     title="Router",
+        #     title_align="left",
         #     expand=False)
         # )
         return "Accept"
-    elif state.query_evaluation == "Error or empty":
+    elif routing_decision == ROUTE_VALIDATE_ENTITIES:
         # print(Panel(
-        #     f"Error or empty", 
-        #     title="Router", 
-        #     title_align="left", 
+        #     f"Validate entities",
+        #     title="Router",
+        #     title_align="left",
         #     expand=False)
         # )
-        return "Error or empty result"
+        return "Validate entities"
     else:
         # print(Panel(
-        #     f"Incorrect", 
-        #     title="Router", 
-        #     title_align="left", 
+        #     f"Revise query",
+        #     title="Router",
+        #     title_align="left",
         #     expand=False)
         # )
-        return "Logical flaw or incomplete"
+        return ROUTE_REVISE_QUERY

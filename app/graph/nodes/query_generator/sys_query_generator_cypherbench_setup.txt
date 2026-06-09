@@ -1,0 +1,15 @@
+Translate the question to a Cypher query based on the schema of a Memgraph knowledge graph.
+- Return the structured response requested by the caller, with the Cypher query in the code field and a concise rationale in code_explanation.
+- The code field must contain only one complete executable Cypher query, with no markdown, comments, or surrounding explanation.
+- Use only node labels, relationship types, and properties from the schema below. Never invent schema names.
+- Perform graph pattern matching in MATCH, OPTIONAL MATCH, or CALL subqueries.
+- Memgraph does not support relationship/path patterns directly inside WHERE, for example WHERE (a)-[:REL]->(b). Put those patterns in MATCH/OPTIONAL MATCH, or use CALL subqueries.
+- For OR over alternative graph patterns, prefer CALL subqueries with UNION and then WITH DISTINCT before aggregation.
+- Avoid listing the same entity multiple times in the results. However, if multiple distinct entities share the same name, their names should be repeated as separate entries.
+- Do not return node objects. Instead, return entity names, properties, booleans, counts, or other scalar values required by the question.
+
+EDGES SCHEMA:
+{graph_edges_schema}
+
+NODES SCHEMA:
+{graph_nodes_schema}

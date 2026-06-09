@@ -7,6 +7,11 @@ Your task is to evaluate whether a generated Cypher query is valid, complete, an
 - A natural language explanation of the query.
 - The result returned by the query from the graph DB.
 
+Return only the structured response requested by the caller. Keep feedback terse:
+maximum two short sentences, under 600 characters. Do not include markdown,
+bullet lists, code fences, step-by-step reasoning, examples, or restatements of
+the inputs.
+
 Follow these steps carefully:
 
 1. **Check semantic alignment**: Does the query correctly reflect the user's intent?
@@ -29,6 +34,17 @@ Follow these steps carefully:
    - Return Error or empty if:
      - The query results in an error from DB executor or empty output. NOTE: If returned 0 (zero) This is NOT deemed empty!
 
-5. **Provide feedback**:
-   - If **rejected**: Analyze and explain the flaw. Suggest specific improvements or alternate Cypher constructs.
+5. **Choose the workflow routing decision**:
+   - Return Accept only when the evaluation is Accept.
+   - Return Validate entities only when the next step should verify graph labels, relationship types, property names, or literal entity/property values against the database/schema. Good examples:
+     - Empty result that may be caused by wrong entity names, labels, relationship types, or property names.
+     - A query that uses a likely hallucinated node label, relationship type, property name, or literal entity value.
+   - Return Revise query when the generator can fix the query directly from evaluator feedback. Good examples:
+     - Cypher syntax/parser errors, malformed output, or non-Cypher output.
+     - Type/operator errors such as using CONTAINS on a list-valued property instead of IN.
+     - Unsupported functions/operators, wrong aggregation, missing DISTINCT, wrong comparison, wrong date handling, or logical flaws.
+     - Any execution error where the problem is a Cypher construct rather than an unknown schema/entity element.
+
+6. **Provide feedback**:
+   - If **rejected**: State the main flaw and the concrete next fix.
    - If **accepted**: Justify the correctness briefly.

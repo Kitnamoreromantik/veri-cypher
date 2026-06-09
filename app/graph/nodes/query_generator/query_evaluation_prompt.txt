@@ -1,0 +1,6 @@
+
+If you read this, it means that you already tried to generate a query at the previous step answering this user question.
+But the query got the following EVALUATION: 
+{query_evaluation}.
+If it was not accepted, you should re-generate the query.
+If it was evaluated as Incorrect, try to develop query using advanced expressions. Be critical and answer the user question!

@@ -1,0 +1,1120 @@
+"""Generate publication-friendly LaTeX tables from saved metric outputs.
+
+Examples:
+  uv run python app/metrics/latex_table/run.py \
+    --results-root experimental_results/CypherBench_parallel
+
+  uv run python app/metrics/latex_table/run.py \
+    --results-root experimental_results/CypherBench_parallel \
+    --group-by llm
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from dataclasses import dataclass
+from dataclasses import field
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+APP_ROOT = REPO_ROOT / "app"
+if str(APP_ROOT) not in sys.path:
+    sys.path.insert(0, str(APP_ROOT))
+
+from experiment_config import DEFAULT_CONFIG_PATH, load_experiment_config  # noqa: E402
+
+KNOWN_METRIC_SUFFIXES = (
+    "_answer_denotation",
+    "_executable",
+    "_execution_accuracy",
+    "_provenance_subgraph_jaccard_similarity",
+)
+
+DEFAULT_CAPTION = "CypherBench metric summary. Values are percentages."
+DEFAULT_LABEL = "table:workflow_metric_comparison"
+DEFAULT_OUTPUT_STEM = "metrics_table"
+LATEX_AUX_SUFFIXES = (".aux", ".fdb_latexmk", ".fls", ".log")
+MISSING_VALUE = "--"
+WORKFLOW_LABELS = {
+    "single_llm": "Single",
+    "veri_cypher": "VeriCypher",
+    "veri_cypher_no_entity_check": "VeriCypher, \n no entity check",
+    "baseline_1": "Baseline 1",
+    "baseline_2": "Baseline 2",
+    "proposed": "Proposed",
+}
+WORKFLOW_ORDER = (
+    "baseline_1",
+    "baseline_2",
+    "single_llm",
+    "veri_cypher_no_entity_check",
+    "veri_cypher",
+    "proposed",
+)
+
+
+@dataclass(frozen=True)
+class MetricSpec:
+    source_metric: str
+    metric_id: str
+    mean_field: str
+    title: str
+
+
+@dataclass
+class ExperimentSummary:
+    experiment_result_id: str
+    dataset: str
+    graph: str
+    workflow: str
+    llm_model: str
+    num_examples: int
+    values: dict[str, float] = field(default_factory=dict)
+    source_files: set[str] = field(default_factory=set)
+
+
+@dataclass
+class ValueAccumulator:
+    weighted_total: float = 0.0
+    weight: int = 0
+
+    def add(self, value: float, weight: int) -> None:
+        self.weighted_total += value * weight
+        self.weight += weight
+
+    @property
+    def mean(self) -> float | None:
+        if self.weight <= 0:
+            return None
+        return self.weighted_total / self.weight
+
+
+@dataclass
+class TableRow:
+    dataset: str
+    series: str
+    run_label: str
+    run_count: int
+    num_examples: int
+    values: dict[str, float | None]
+    source_files: tuple[str, ...]
+
+
+METRIC_SPECS = (
+    MetricSpec(
+        source_metric="executable",
+        metric_id="executable",
+        mean_field="mean_executable",
+        title="EX",
+    ),
+    MetricSpec(
+        source_metric="execution_accuracy",
+        metric_id="execution_accuracy",
+        mean_field="mean_execution_accuracy",
+        title="EA",
+    ),
+    MetricSpec(
+        source_metric="provenance_subgraph_jaccard_similarity",
+        metric_id="provenance_subgraph_jaccard_similarity",
+        mean_field="mean_provenance_subgraph_jaccard_similarity",
+        title="PSJS",
+    ),
+    MetricSpec(
+        source_metric="answer_denotation",
+        metric_id="answer_exact_match_norm",
+        mean_field="mean_answer_exact_match_norm",
+        title="AEM",
+    ),
+    MetricSpec(
+        source_metric="answer_denotation",
+        metric_id="answer_cell_f1_norm",
+        mean_field="mean_answer_cell_f1_norm",
+        title="Cell F1",
+    ),
+    MetricSpec(
+        source_metric="answer_denotation",
+        metric_id="answer_row_f1_norm",
+        mean_field="mean_answer_row_f1_norm",
+        title="Row F1",
+    ),
+)
+
+
+def main() -> None:
+    args = parse_args()
+    results_root = resolve_results_root(args.results_root, args.config)
+    metric_paths = discover_metric_paths(results_root)
+    if not metric_paths:
+        raise SystemExit(f"No metric JSON files found under {results_root}")
+
+    summaries = load_experiment_summaries(metric_paths)
+    if not summaries:
+        raise SystemExit(f"No experiment-level metric summaries found under {results_root}")
+
+    metric_specs = selected_metric_specs(set(args.metric or ()))
+    if not metric_specs:
+        raise SystemExit("No metric columns matched the selected metrics.")
+
+    table_data = build_metric_matrix(summaries, metric_specs=metric_specs)
+    if not table_data.datasets or not table_data.llms or not table_data.workflows:
+        raise SystemExit("No table cells matched the discovered metric summaries.")
+
+    output_dir = resolve_output_dir(args.out_dir, results_root)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    tex = render_standalone_latex_document(
+        render_workflow_metric_table(
+            table_data,
+            metric_specs=metric_specs,
+            caption=args.caption,
+            label=args.label,
+            score_scale=args.score_scale,
+        )
+    )
+    tex_path = output_dir / f"{args.output_stem}.tex"
+    tex_path.write_text(tex, encoding="utf-8")
+
+    pdf_path = tex_path.with_suffix(".pdf")
+    if args.compile_pdf:
+        pdf_path = compile_pdf(tex_path)
+
+    cleanup_output_dir(output_dir, keep_paths={tex_path, pdf_path})
+
+    print(f"Wrote: {tex_path}")
+    if args.compile_pdf:
+        print(f"Wrote: {pdf_path}")
+
+
+@dataclass(frozen=True)
+class MetricMatrix:
+    datasets: tuple[str, ...]
+    llms: tuple[str, ...]
+    workflows: tuple[str, ...]
+    values: dict[tuple[str, str, str, str], float | None]
+    averages: dict[tuple[str, str, str], float | None]
+
+
+def build_metric_matrix(
+    summaries: list[ExperimentSummary],
+    *,
+    metric_specs: tuple[MetricSpec, ...],
+) -> MetricMatrix:
+    value_accumulators: dict[tuple[str, str, str, str], ValueAccumulator] = defaultdict(
+        ValueAccumulator
+    )
+    average_accumulators: dict[tuple[str, str, str], ValueAccumulator] = defaultdict(
+        ValueAccumulator
+    )
+    datasets = set()
+    llms = set()
+    workflows = set()
+
+    for summary in summaries:
+        dataset = summary.dataset or summary.graph or "unknown"
+        llm = summary.llm_model or "unknown"
+        workflow = summary.workflow or "unknown"
+        weight = max(summary.num_examples, 1)
+        datasets.add(dataset)
+        llms.add(llm)
+        workflows.add(workflow)
+
+        for spec in metric_specs:
+            value = summary.values.get(spec.metric_id)
+            if value is None:
+                continue
+            value_accumulators[(dataset, spec.metric_id, llm, workflow)].add(
+                value,
+                weight,
+            )
+            average_accumulators[(spec.metric_id, llm, workflow)].add(value, weight)
+
+    sorted_datasets = tuple(sorted(datasets, key=natural_sort_key))
+    sorted_llms = tuple(sorted(llms, key=lambda value: natural_sort_key(llm_label(value))))
+    sorted_workflows = tuple(sorted(workflows, key=workflow_sort_key))
+
+    return MetricMatrix(
+        datasets=sorted_datasets,
+        llms=sorted_llms,
+        workflows=sorted_workflows,
+        values={
+            key: accumulator.mean
+            for key, accumulator in value_accumulators.items()
+        },
+        averages={
+            key: accumulator.mean
+            for key, accumulator in average_accumulators.items()
+        },
+    )
+
+
+def render_workflow_metric_table(
+    table_data: MetricMatrix,
+    *,
+    metric_specs: tuple[MetricSpec, ...],
+    caption: str,
+    label: str,
+    score_scale: str,
+) -> str:
+    workflow_count = len(table_data.workflows)
+    column_spec = (
+        "@{}ll|"
+        + "|".join("c" * workflow_count for _ in table_data.llms)
+        + "@{}"
+    )
+    lines = [
+        "\\begin{table*}[t]",
+        "\\centering",
+        "\\setlength{\\tabcolsep}{3pt}",
+        "\\renewcommand{\\arraystretch}{1.2}",
+        "",
+        "\\resizebox{\\textwidth}{!}{%",
+        f"\\begin{{tabular}}{{{column_spec}}}",
+        latex_matrix_header(table_data),
+        "\\hline",
+    ]
+
+    for dataset in table_data.datasets:
+        lines.extend(
+            latex_dataset_block(
+                dataset,
+                table_data,
+                metric_specs=metric_specs,
+                score_scale=score_scale,
+            )
+        )
+        lines.append("\\hline")
+
+    lines.extend(
+        latex_average_block(
+            table_data,
+            metric_specs=metric_specs,
+            score_scale=score_scale,
+        )
+    )
+    lines.extend(
+        [
+            "\\end{tabular}%",
+            "}",
+            "",
+            f"\\caption{{{escape_latex(caption)}}}",
+            f"\\label{{{label}}}",
+            "\\end{table*}",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def latex_matrix_header(table_data: MetricMatrix) -> str:
+    first_header = [
+        "\\multirow{2}{*}{\\textbf{Dataset}}",
+        "\\multirow{2}{*}{\\textbf{Metric}}",
+    ]
+    for index, llm in enumerate(table_data.llms):
+        alignment = "c|" if index < len(table_data.llms) - 1 else "c"
+        first_header.append(
+            f"\\multicolumn{{{len(table_data.workflows)}}}{{{alignment}}}"
+            f"{{\\textbf{{{escape_latex(llm_label(llm))}}}}}"
+        )
+
+    second_header = [
+        f"\\textbf{{{escape_latex(workflow_label(workflow))}}}"
+        for _llm in table_data.llms
+        for workflow in table_data.workflows
+    ]
+
+    return "\n".join(
+        [
+            " & ".join(first_header) + " \\\\",
+            "& & " + " & ".join(second_header) + " \\\\",
+        ]
+    )
+
+
+def latex_dataset_block(
+    dataset: str,
+    table_data: MetricMatrix,
+    *,
+    metric_specs: tuple[MetricSpec, ...],
+    score_scale: str,
+) -> list[str]:
+    lines = []
+    for index, spec in enumerate(metric_specs):
+        dataset_cell = (
+            f"\\multirow{{{len(metric_specs)}}}{{*}}"
+            f"{{{escape_latex(dataset_label(dataset))}}}"
+            if index == 0
+            else ""
+        )
+        values = [
+            format_matrix_value(
+                table_data.values.get((dataset, spec.metric_id, llm, workflow)),
+                score_scale=score_scale,
+            )
+            for llm in table_data.llms
+            for workflow in table_data.workflows
+        ]
+        lines.append(
+            " & ".join(
+                [
+                    dataset_cell,
+                    escape_latex(spec.title),
+                    *values,
+                ]
+            )
+            + " \\\\"
+        )
+    return lines
+
+
+def latex_average_block(
+    table_data: MetricMatrix,
+    *,
+    metric_specs: tuple[MetricSpec, ...],
+    score_scale: str,
+) -> list[str]:
+    lines = []
+    for index, spec in enumerate(metric_specs):
+        dataset_cell = (
+            f"\\multirow{{{len(metric_specs)}}}{{*}}{{\\textbf{{Average}}}}"
+            if index == 0
+            else ""
+        )
+        values = [
+            format_matrix_value(
+                table_data.averages.get((spec.metric_id, llm, workflow)),
+                score_scale=score_scale,
+                bold=is_best_average_value(table_data, spec.metric_id, llm, workflow),
+            )
+            for llm in table_data.llms
+            for workflow in table_data.workflows
+        ]
+        lines.append(
+            " & ".join(
+                [
+                    dataset_cell,
+                    escape_latex(spec.title),
+                    *values,
+                ]
+            )
+            + " \\\\"
+        )
+    return lines
+
+
+def is_best_average_value(
+    table_data: MetricMatrix,
+    metric_id: str,
+    llm: str,
+    workflow: str,
+) -> bool:
+    value = table_data.averages.get((metric_id, llm, workflow))
+    if value is None:
+        return False
+    candidates = [
+        table_data.averages.get((metric_id, llm, candidate_workflow))
+        for candidate_workflow in table_data.workflows
+    ]
+    best = max((candidate for candidate in candidates if candidate is not None), default=None)
+    return best is not None and abs(value - best) < 1e-12
+
+
+def format_matrix_value(
+    value: float | None,
+    *,
+    score_scale: str,
+    bold: bool = False,
+) -> str:
+    if value is None:
+        formatted = MISSING_VALUE
+    elif score_scale == "fraction":
+        formatted = f"{value:.3f}"
+    else:
+        formatted = f"{value * 100:.2f}\\%"
+    if bold:
+        return f"\\textbf{{{formatted}}}"
+    return formatted
+
+
+def workflow_sort_key(workflow: str) -> tuple[int, list[Any]]:
+    try:
+        index = WORKFLOW_ORDER.index(workflow)
+    except ValueError:
+        index = len(WORKFLOW_ORDER)
+    return (index, natural_sort_key(workflow))
+
+
+def workflow_label(workflow: str) -> str:
+    return WORKFLOW_LABELS.get(workflow, workflow.replace("_", " ").title())
+
+
+def llm_label(model: str) -> str:
+    if not model:
+        return "unknown"
+    name = model.split(":", maxsplit=1)[-1].split("/")[-1]
+    return name.replace("-", " ").replace("_", " ").title()
+
+
+def dataset_label(dataset: str) -> str:
+    return dataset.replace("_", " ")
+
+
+def cleanup_output_dir(output_dir: Path, *, keep_paths: set[Path]) -> None:
+    keep = {path.resolve() for path in keep_paths if path.exists()}
+    for path in output_dir.iterdir():
+        if path.is_file() and path.resolve() not in keep:
+            path.unlink()
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Generate a formatted LaTeX table from saved metric JSON files."
+    )
+    parser.add_argument(
+        "--config",
+        default=str(DEFAULT_CONFIG_PATH),
+        help=(
+            "Experiment YAML path or filename under configs/experiments. Used only "
+            "when --results-root is not supplied. "
+            f"Default: {DEFAULT_CONFIG_PATH}"
+        ),
+    )
+    parser.add_argument(
+        "--results-root",
+        type=Path,
+        help="Directory containing experiment outputs and metric JSON files.",
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        help=(
+            "Output directory. Default: "
+            "<results-root>/metric_tables/latex_table."
+        ),
+    )
+    parser.add_argument(
+        "--output-stem",
+        default=DEFAULT_OUTPUT_STEM,
+        help=f"Output filename stem for .tex and .pdf files. Default: {DEFAULT_OUTPUT_STEM}",
+    )
+    parser.add_argument(
+        "--metric",
+        action="append",
+        choices=tuple(spec.metric_id for spec in METRIC_SPECS),
+        help="Metric id to include. Can be passed multiple times. Default: all.",
+    )
+    parser.add_argument(
+        "--score-scale",
+        choices=("percent", "fraction"),
+        default="percent",
+        help="Render scores as percentages or 0-1 fractions. Default: percent.",
+    )
+    parser.add_argument(
+        "--caption",
+        default=DEFAULT_CAPTION,
+        help=f"Table caption. Default: {DEFAULT_CAPTION}",
+    )
+    parser.add_argument(
+        "--label",
+        default=DEFAULT_LABEL,
+        help=f"LaTeX label. Default: {DEFAULT_LABEL}",
+    )
+    parser.set_defaults(compile_pdf=True)
+    parser.add_argument(
+        "--compile-pdf",
+        action="store_true",
+        dest="compile_pdf",
+        help=(
+            "Compile the .tex file to PDF using latexmk or pdflatex. This is "
+            "enabled by default."
+        ),
+    )
+    parser.add_argument(
+        "--no-compile-pdf",
+        action="store_false",
+        dest="compile_pdf",
+        help="Write only the .tex file and do not compile a PDF.",
+    )
+    return parser.parse_args()
+
+
+def resolve_results_root(raw_results_root: Path | None, raw_config: str) -> Path:
+    if raw_results_root is not None:
+        return resolve_repo_path(raw_results_root)
+
+    config_path = resolve_config_path(raw_config)
+    config = load_experiment_config(config_path)
+    return resolve_repo_path(config.output_root)
+
+
+def resolve_config_path(raw_path: str) -> Path:
+    path = Path(raw_path)
+    candidates = [
+        path,
+        REPO_ROOT / path,
+        REPO_ROOT / "configs" / "experiments" / path,
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    raise FileNotFoundError(
+        "Experiment config not found. Tried:\n"
+        + "\n".join(f"- {candidate}" for candidate in candidates)
+    )
+
+
+def resolve_repo_path(path: str | Path) -> Path:
+    path = Path(path)
+    if path.is_absolute():
+        return path
+    return REPO_ROOT / path
+
+
+def resolve_output_dir(out_dir: Path | None, results_root: Path) -> Path:
+    if out_dir is not None:
+        return resolve_repo_path(out_dir)
+    return results_root / "metric_tables" / "latex_table"
+
+
+def discover_metric_paths(results_root: Path) -> list[Path]:
+    paths: set[Path] = set()
+    for suffix in KNOWN_METRIC_SUFFIXES:
+        paths.update(results_root.rglob(f"*{suffix}.json"))
+    return sorted(path for path in paths if path.is_file())
+
+
+def load_experiment_summaries(metric_paths: list[Path]) -> list[ExperimentSummary]:
+    summaries: dict[str, ExperimentSummary] = {}
+    for metric_path in metric_paths:
+        payload = load_json_object(metric_path)
+        experiment_id = payload.get("experiment_result_id")
+        if not isinstance(experiment_id, str) or not experiment_id:
+            continue
+
+        summary = summaries.get(experiment_id)
+        if summary is None:
+            summary = ExperimentSummary(
+                experiment_result_id=experiment_id,
+                dataset=str(payload.get("dataset") or payload.get("graph") or ""),
+                graph=str(payload.get("graph") or payload.get("dataset") or ""),
+                workflow=str(payload.get("workflow") or ""),
+                llm_model=str(payload.get("llm_model") or ""),
+                num_examples=as_positive_int(payload.get("num_examples")),
+            )
+            summaries[experiment_id] = summary
+        else:
+            summary.dataset = summary.dataset or str(
+                payload.get("dataset") or payload.get("graph") or ""
+            )
+            summary.graph = summary.graph or str(
+                payload.get("graph") or payload.get("dataset") or ""
+            )
+            summary.workflow = summary.workflow or str(payload.get("workflow") or "")
+            summary.llm_model = summary.llm_model or str(payload.get("llm_model") or "")
+            summary.num_examples = max(
+                summary.num_examples,
+                as_positive_int(payload.get("num_examples")),
+            )
+
+        for spec in metric_specs_for_payload(payload):
+            value = as_float(payload.get(spec.mean_field))
+            if value is None:
+                continue
+            summary.values[spec.metric_id] = value
+        summary.source_files.add(relative_path(metric_path))
+
+    return sorted(
+        summaries.values(),
+        key=lambda item: (
+            natural_sort_key(item.dataset),
+            natural_sort_key(series_for_summary(item, "experiment")),
+            natural_sort_key(item.experiment_result_id),
+        ),
+    )
+
+
+def load_json_object(path: Path) -> dict[str, Any]:
+    with path.open("r", encoding="utf-8") as file:
+        payload = json.load(file)
+    if not isinstance(payload, dict):
+        raise ValueError(f"Expected a JSON object: {path}")
+    return payload
+
+
+def metric_specs_for_payload(payload: dict[str, Any]) -> list[MetricSpec]:
+    source_metric = str(payload.get("metric") or "")
+    return [spec for spec in METRIC_SPECS if spec.source_metric == source_metric]
+
+
+def selected_metric_specs(selected_metric_ids: set[str]) -> tuple[MetricSpec, ...]:
+    return tuple(
+        spec
+        for spec in METRIC_SPECS
+        if not selected_metric_ids or spec.metric_id in selected_metric_ids
+    )
+
+
+def build_table_rows(
+    summaries: list[ExperimentSummary],
+    *,
+    group_by: str,
+    selected_metric_ids: set[str],
+    include_overall: bool,
+) -> list[TableRow]:
+    metric_specs = selected_metric_specs(selected_metric_ids)
+    rows = rows_for_summaries(
+        summaries,
+        metric_specs=metric_specs,
+        group_by=group_by,
+        force_dataset=None,
+    )
+    if include_overall:
+        rows.extend(
+            rows_for_summaries(
+                summaries,
+                metric_specs=metric_specs,
+                group_by=group_by,
+                force_dataset="overall",
+            )
+        )
+    return sorted(
+        rows,
+        key=lambda row: (
+            row.dataset == "overall",
+            natural_sort_key(row.dataset),
+            natural_sort_key(row.series),
+            natural_sort_key(row.run_label),
+        ),
+    )
+
+
+def rows_for_summaries(
+    summaries: list[ExperimentSummary],
+    *,
+    metric_specs: tuple[MetricSpec, ...],
+    group_by: str,
+    force_dataset: str | None,
+) -> list[TableRow]:
+    grouped: dict[tuple[str, str, str], list[ExperimentSummary]] = defaultdict(list)
+    for summary in summaries:
+        dataset = force_dataset or summary.dataset or summary.graph or "unknown"
+        series = series_for_summary(summary, group_by)
+        run_label = run_label_for_summary(summary, group_by)
+        grouped[(dataset, series, run_label)].append(summary)
+
+    rows = []
+    for (dataset, series, run_label), group in grouped.items():
+        row = aggregate_group(
+            dataset=dataset,
+            series=series,
+            run_label=run_label,
+            summaries=group,
+            metric_specs=metric_specs,
+        )
+        if any(value is not None for value in row.values.values()):
+            rows.append(row)
+    return rows
+
+
+def aggregate_group(
+    *,
+    dataset: str,
+    series: str,
+    run_label: str,
+    summaries: list[ExperimentSummary],
+    metric_specs: tuple[MetricSpec, ...],
+) -> TableRow:
+    accumulators = {spec.metric_id: ValueAccumulator() for spec in metric_specs}
+    source_files: set[str] = set()
+    experiment_ids: set[str] = set()
+    total_examples = 0
+
+    for summary in summaries:
+        experiment_ids.add(summary.experiment_result_id)
+        total_examples += max(summary.num_examples, 0)
+        source_files.update(summary.source_files)
+        weight = max(summary.num_examples, 1)
+        for spec in metric_specs:
+            value = summary.values.get(spec.metric_id)
+            if value is not None:
+                accumulators[spec.metric_id].add(value, weight)
+
+    return TableRow(
+        dataset=dataset,
+        series=series,
+        run_label=run_label,
+        run_count=len(experiment_ids),
+        num_examples=total_examples,
+        values={
+            spec.metric_id: accumulators[spec.metric_id].mean
+            for spec in metric_specs
+        },
+        source_files=tuple(sorted(source_files)),
+    )
+
+
+def series_for_summary(summary: ExperimentSummary, group_by: str) -> str:
+    if group_by == "llm":
+        return display_llm_model(summary.llm_model)
+    if group_by == "workflow":
+        return display_identifier(summary.workflow)
+    if group_by == "workflow_llm":
+        return " / ".join(
+            part
+            for part in (
+                display_identifier(summary.workflow),
+                display_llm_model(summary.llm_model),
+            )
+            if part
+        )
+
+    return " / ".join(
+        part
+        for part in (
+            display_identifier(summary.workflow),
+            display_llm_model(summary.llm_model),
+            display_timestamp(extract_timestamp(summary.experiment_result_id)),
+        )
+        if part
+    )
+
+
+def run_label_for_summary(summary: ExperimentSummary, group_by: str) -> str:
+    if group_by == "experiment":
+        return display_timestamp(extract_timestamp(summary.experiment_result_id))
+    return ""
+
+
+def extract_timestamp(experiment_result_id: str) -> str:
+    match = re.search(r"_(\d{8}_\d{6})$", experiment_result_id)
+    if match is None:
+        return experiment_result_id
+    return match.group(1)
+
+
+def display_timestamp(raw_timestamp: str) -> str:
+    match = re.fullmatch(r"(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})", raw_timestamp)
+    if match is None:
+        return raw_timestamp
+    year, month, day, hour, minute, _second = match.groups()
+    return f"{year}-{month}-{day} {hour}:{minute}"
+
+
+def display_llm_model(model: str) -> str:
+    if not model:
+        return "unknown"
+    name = model.split(":", maxsplit=1)[-1]
+    name = name.split("/")[-1]
+    return name
+
+
+def display_identifier(value: str) -> str:
+    if not value:
+        return "unknown"
+    return value
+
+
+def render_latex_table(
+    rows: list[TableRow],
+    *,
+    metric_specs: tuple[MetricSpec, ...],
+    group_by: str,
+    caption: str,
+    label: str,
+    score_scale: str,
+    bold_best: bool,
+) -> str:
+    best_values = best_values_by_dataset(rows, metric_specs) if bold_best else {}
+    metric_alignment = "r" * len(metric_specs)
+    column_spec = f"llrr{metric_alignment}"
+    header = latex_header(metric_specs, group_by)
+    body = [
+        latex_row(
+            row,
+            metric_specs=metric_specs,
+            best_values=best_values,
+            score_scale=score_scale,
+        )
+        for row in rows
+    ]
+
+    lines = [
+        "\\begin{table}[htbp]",
+        "\\centering",
+        "\\small",
+        "\\setlength{\\tabcolsep}{4pt}",
+        "\\resizebox{\\linewidth}{!}{%",
+        f"\\begin{{tabular}}{{{column_spec}}}",
+        "\\toprule",
+        header,
+        "\\midrule",
+        *body,
+        "\\bottomrule",
+        "\\end{tabular}%",
+        "}",
+        f"\\caption{{{escape_latex(caption)}}}",
+        f"\\label{{{label}}}",
+        "\\end{table}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def render_standalone_latex_document(table_tex: str) -> str:
+    return "\n".join(
+        [
+            "\\documentclass{article}",
+            "\\usepackage[T1]{fontenc}",
+            "\\usepackage[utf8]{inputenc}",
+            "\\usepackage[margin=0.8in]{geometry}",
+            "\\usepackage{caption}",
+            "\\usepackage{graphicx}",
+            "\\usepackage{multirow}",
+            "\\begin{document}",
+            table_tex.rstrip(),
+            "\\end{document}",
+            "",
+        ]
+    )
+
+
+def compile_pdf(tex_path: Path) -> Path:
+    latexmk = shutil.which("latexmk")
+    if latexmk is not None:
+        command = [
+            latexmk,
+            "-pdf",
+            "-interaction=nonstopmode",
+            "-halt-on-error",
+            f"-outdir={tex_path.parent}",
+            str(tex_path),
+        ]
+    else:
+        pdflatex = shutil.which("pdflatex")
+        if pdflatex is None:
+            raise SystemExit(
+                "No LaTeX compiler found. Install latexmk or pdflatex, or omit "
+                "--compile-pdf and render the standalone .tex elsewhere."
+            )
+        command = [
+            pdflatex,
+            "-interaction=nonstopmode",
+            "-halt-on-error",
+            f"-output-directory={tex_path.parent}",
+            str(tex_path),
+        ]
+
+    completed = subprocess.run(
+        command,
+        cwd=REPO_ROOT,
+        env=latex_compile_env(),
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode != 0:
+        details = "\n".join(
+            part
+            for part in (
+                completed.stdout.strip(),
+                completed.stderr.strip(),
+            )
+            if part
+        )
+        raise SystemExit(f"LaTeX compilation failed:\n{details}")
+    cleanup_latex_aux_files(tex_path)
+    return tex_path.with_suffix(".pdf")
+
+
+def latex_compile_env() -> dict[str, str]:
+    env = os.environ.copy()
+    for key in ("LC_ALL", "LC_CTYPE", "LANG"):
+        if env.get(key) in {None, "", "C.UTF-8"}:
+            env[key] = "en_US.UTF-8"
+    return env
+
+
+def cleanup_latex_aux_files(tex_path: Path) -> None:
+    for suffix in LATEX_AUX_SUFFIXES:
+        path = tex_path.with_suffix(suffix)
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def latex_header(metric_specs: tuple[MetricSpec, ...], group_by: str) -> str:
+    series_title = {
+        "experiment": "Experiment",
+        "llm": "LLM",
+        "workflow": "Workflow",
+        "workflow_llm": "Workflow / LLM",
+    }[group_by]
+    metric_titles = " & ".join(escape_latex(spec.title) for spec in metric_specs)
+    return f"Dataset & {series_title} & Runs & N & {metric_titles} \\\\"
+
+
+def latex_row(
+    row: TableRow,
+    *,
+    metric_specs: tuple[MetricSpec, ...],
+    best_values: dict[tuple[str, str], float],
+    score_scale: str,
+) -> str:
+    cells = [
+        escape_latex(display_dataset(row.dataset)),
+        escape_latex(row.series),
+        str(row.run_count),
+        str(row.num_examples),
+    ]
+    for spec in metric_specs:
+        value = row.values.get(spec.metric_id)
+        formatted = format_metric_value(value, score_scale=score_scale)
+        if should_bold_value(
+            row.dataset,
+            spec.metric_id,
+            value,
+            best_values,
+        ):
+            formatted = f"\\textbf{{{formatted}}}"
+        cells.append(formatted)
+    return " & ".join(cells) + " \\\\"
+
+
+def best_values_by_dataset(
+    rows: list[TableRow],
+    metric_specs: tuple[MetricSpec, ...],
+) -> dict[tuple[str, str], float]:
+    best: dict[tuple[str, str], float] = {}
+    for row in rows:
+        for spec in metric_specs:
+            value = row.values.get(spec.metric_id)
+            if value is None:
+                continue
+            key = (row.dataset, spec.metric_id)
+            if key not in best or value > best[key]:
+                best[key] = value
+    return best
+
+
+def should_bold_value(
+    dataset: str,
+    metric_id: str,
+    value: float | None,
+    best_values: dict[tuple[str, str], float],
+) -> bool:
+    if value is None:
+        return False
+    best = best_values.get((dataset, metric_id))
+    return best is not None and abs(value - best) < 1e-12
+
+
+def format_metric_value(value: float | None, *, score_scale: str) -> str:
+    if value is None:
+        return MISSING_VALUE
+    if score_scale == "fraction":
+        return f"{value:.3f}"
+    return f"{value * 100:.1f}"
+
+
+def table_to_json(
+    rows: list[TableRow],
+    *,
+    metric_specs: tuple[MetricSpec, ...],
+    results_root: Path,
+    group_by: str,
+    score_scale: str,
+) -> dict[str, Any]:
+    return {
+        "results_root": relative_path(results_root),
+        "group_by": group_by,
+        "score_scale": score_scale,
+        "metrics": [
+            {
+                "metric_id": spec.metric_id,
+                "source_metric": spec.source_metric,
+                "title": spec.title,
+                "mean_field": spec.mean_field,
+            }
+            for spec in metric_specs
+        ],
+        "rows": [
+            {
+                "dataset": row.dataset,
+                "series": row.series,
+                "runs": row.run_count,
+                "num_examples": row.num_examples,
+                "values": {
+                    spec.metric_id: row.values.get(spec.metric_id)
+                    for spec in metric_specs
+                },
+                "source_files": list(row.source_files),
+            }
+            for row in rows
+        ],
+    }
+
+
+def as_float(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return float(value)
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
+def as_positive_int(value: Any) -> int:
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, int) and value > 0:
+        return value
+    if isinstance(value, float) and value > 0:
+        return int(value)
+    return 0
+
+
+def display_dataset(value: str) -> str:
+    if value == "overall":
+        return "Overall"
+    return value.replace("_", " ").title()
+
+
+def escape_latex(value: str) -> str:
+    replacements = {
+        "\\": r"\textbackslash{}",
+        "&": r"\&",
+        "%": r"\%",
+        "$": r"\$",
+        "#": r"\#",
+        "_": r"\_",
+        "{": r"\{",
+        "}": r"\}",
+        "~": r"\textasciitilde{}",
+        "^": r"\textasciicircum{}",
+    }
+    return "".join(replacements.get(char, char) for char in value)
+
+
+def relative_path(path: Path) -> str:
+    try:
+        return str(path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def natural_sort_key(value: str) -> list[Any]:
+    return [
+        int(part) if part.isdigit() else part.lower()
+        for part in re.split(r"(\d+)", value)
+    ]
+
+
+if __name__ == "__main__":
+    main()

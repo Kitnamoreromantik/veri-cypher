@@ -1,7 +1,7 @@
 from langchain_core.messages import HumanMessage, SystemMessage
-from llm.registry import LLM_NODES
+from utils.code import try_invoke_with_retries
 from utils.logger import logger
-from utils.session import get_session
+from utils.session import get_llm_nodes, get_session
 
 from .base import node
 from ..states.state import MyState
@@ -22,10 +22,14 @@ async def aggregate_instructions(state: MyState):
     hallucination_fix_instructions = state.hallucination_fix_instructions
 
     user_session = get_session()
-    model = user_session.get(LLM_NODES.by_label["Instruction aggregator"].model_key)
-    system_prompt = user_session.get(LLM_NODES.by_label["Instruction aggregator"].sys_prompt.key)
-    user_prompt_template = user_session.get(LLM_NODES.by_label["Instruction aggregator"].usr_prompt_template.key)
-
+    llm_nodes = get_llm_nodes()
+    model = user_session.get(llm_nodes.by_label["Instruction aggregator"].model_key)
+    system_prompt = user_session.get(
+        llm_nodes.by_label["Instruction aggregator"].sys_prompt.key
+    )
+    user_prompt_template = user_session.get(
+        llm_nodes.by_label["Instruction aggregator"].usr_prompt_template.key
+    )
 
     user_prompt = user_prompt_template.format(
         user_question=user_question[0].content,
@@ -38,19 +42,33 @@ async def aggregate_instructions(state: MyState):
         HumanMessage(content=user_prompt),
     ]
 
-    aggregated_instructions = await model.ainvoke(payload)
+    aggregated_instructions = await try_invoke_with_retries(
+        model,
+        payload,
+        max_retries=user_session.get("max_llm_api_error_retries"),
+        timeout_seconds=user_session.get("llm_request_timeout_seconds"),
+        node_name="Feedback aggregator",
+    )
+    aggregated_text = (
+        aggregated_instructions.content
+        if aggregated_instructions is not None
+        else "No aggregated feedback available after LLM API retries."
+    )
 
-    logger.info(f"🪢 Feedback aggregator: {aggregated_instructions.content}")
-    print(Panel(
-        f"{aggregated_instructions.content}", 
-        title="🪢 Feedback aggregator", 
-        title_align="left", 
-        expand=False)
+    logger.info(f"🪢 Feedback aggregator: {aggregated_text}")
+    print(
+        Panel(
+            f"{aggregated_text}",
+            title="🪢 Feedback aggregator",
+            title_align="left",
+            expand=False,
         )
+    )
 
     return MyState(
         user_messages=state.user_messages,
         query=state.query,
-        query_feedback=aggregated_instructions.content,
+        query_feedback=aggregated_text,
         query_evaluation=state.query_evaluation,
+        query_routing_decision=state.query_routing_decision,
     )

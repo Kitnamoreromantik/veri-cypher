@@ -1,0 +1,18 @@
+extends: ../../cypherbench_sweep.yaml
+
+experiment:
+  name: cypherbench_sweep_parallel_shard_1
+
+memgraph:
+  port: 7688
+  container_name: memgraph-mage-cypherbench-shard-1
+  docker_ports:
+    - "7688:7687"
+    - "7445:7444"
+  start_lab_ui: false
+
+axes:
+  datasets:
+    # - company
+    - geography
+    - politics

@@ -1,0 +1,1 @@
+"""Executable metric package."""

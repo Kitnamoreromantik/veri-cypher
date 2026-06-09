@@ -1,11 +1,11 @@
 from .evaluator import evaluate_query
-from .generator import generate_cypher_query
-from .interpreter import interpret_query_result
+from .query_outcome_interpreter.interpreter import interpret_query_result
 from .query_entities_extractor import extract_named_entities
 from .query_entities_checker import check_query_entities
 from .fix_instructions_generator import fixing_instructions_generator
 from .instructions_aggregator import aggregate_instructions
-from .runner import run_memgraph_query
+from .query_generator.generator import generate_cypher_query
+from .query_executor import run_memgraph_query
 
 __all__ = [
     "generate_cypher_query",
@@ -15,5 +15,5 @@ __all__ = [
     "extract_named_entities",
     "check_query_entities",
     "fixing_instructions_generator",
-    "aggregate_instructions"
-    ]
+    "aggregate_instructions",
+]

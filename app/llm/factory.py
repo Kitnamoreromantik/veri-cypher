@@ -6,7 +6,9 @@ from typing import Callable
 
 from dotenv import find_dotenv, load_dotenv
 from langchain_gigachat.chat_models.gigachat import GigaChat
-from langchain_openai import ChatOpenAI  # For OpenRouter via OpenAI-compatible interface
+from langchain_openai import (
+    ChatOpenAI,
+)  # For OpenRouter via OpenAI-compatible interface
 
 # Load environment variables
 load_dotenv(find_dotenv())
@@ -16,18 +18,6 @@ giga_client_secret = os.getenv("GIGA_CLIENT_SECRET")
 openrouter_key = os.getenv("OPENROUTER_KEY")
 
 _CLIENT_BUILDERS: dict[str, Callable[[str], object]] = {}
-
-
-MODEL_LIST = [
-    "openrouter:openai/gpt-4o-2024-11-20", # done
-    "gigachat:GigaChat-2-Max", # done
-    "openrouter:qwen/qwen3-coder:free",
-    "openrouter:qwen/qwen3-235b-a22b-2507:free",
-    "openrouter:anthropic/claude-sonnet-4",
-    "openrouter:google/gemini-2.5-pro",
-    "openrouter:deepseek/deepseek-chat",
-    "openrouter:deepseek/deepseek-r1",
-]
 
 
 def _build_gigachat(model_name: str) -> GigaChat:
@@ -51,8 +41,8 @@ def _build_openrouter(model_name: str) -> ChatOpenAI:
     """
     return ChatOpenAI(
         model=model_name,
-        temperature=0.9,
-        max_tokens=None,
+        temperature=0.1,
+        max_tokens=1024,
         api_key=openrouter_key,
         base_url="https://openrouter.ai/api/v1",
     )

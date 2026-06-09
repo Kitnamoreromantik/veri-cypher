@@ -6,3 +6,49 @@ __pycache__/
 logs/
 docs/api/
 .DS_Store
+.ruff_cache/
+
+# Local smoke-test configs are intentionally not part of the reproducible paper path.
+configs/experiments/cypherbench_sweep_minimal_test.yaml
+
+# Large/downloaded or generated CypherBench assets.
+data/benchmarks/CypherBench/cypherbench_original/
+data/benchmarks/CypherBench/ground_truth/
+data/benchmarks/IFCBench/
+
+# Keep full/unlimited test files, but ignore sampled subsets.
+data/benchmarks/CypherBench/ground_truth_test/**/*_limit*.json
+
+# Keep scripts and compact prompt schemas needed to reproduce preprocessing/runs.
+!data/benchmarks/CypherBench/cypherbench_processing_scripts/
+!data/benchmarks/CypherBench/cypherbench_processing_scripts/**
+!data/benchmarks/CypherBench/memgraph_parsed_schemas/
+!data/benchmarks/CypherBench/memgraph_parsed_schemas/**
+
+# Keep the primary paper result folder; ignore other local experiment outputs.
+experimental_results/*
+!experimental_results/CypherBench_parallel/
+!experimental_results/CypherBench_parallel/**
+
+# Generated metric calculation outputs inside the kept result folder.
+experimental_results/CypherBench_parallel/**/*_answer_denotation.json
+experimental_results/CypherBench_parallel/**/*_executable.json
+experimental_results/CypherBench_parallel/**/*_execution_accuracy.json
+experimental_results/CypherBench_parallel/**/*_provenance_subgraph_jaccard_similarity.json
+experimental_results/CypherBench_parallel/**/metric_plots/
+experimental_results/CypherBench_parallel/**/metric_tables/
+
+# Generated error-analysis and abort marker outputs.
+experimental_results/CypherBench_parallel/**/_abort_markers/
+experimental_results/CypherBench_parallel/**/ABORTED_*.json
+experimental_results/CypherBench_parallel/**/error_analysis/
+experimental_results/CypherBench_parallel/**/error_analysis_*.json
+experimental_results/CypherBench_parallel/**/error_distribution_report.json
+experimental_results/CypherBench_parallel/**/annotation_template.csv
+
+# Keep broad allow-rules from re-including macOS metadata.
+.DS_Store
+**/.DS_Store
+__pycache__/
+**/__pycache__/
+*.pyc

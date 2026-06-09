@@ -1,0 +1,31 @@
+Graph schema:
+{graph_schema}
+
+Question:
+{question}
+
+Gold Cypher:
+{expected_code}
+
+Predicted Cypher:
+{predicted_code}
+
+Gold answer:
+{expected_answer}
+
+Predicted answer or execution error:
+{predicted_answer}
+
+Execution error:
+{pred_error}
+
+Automatic labels:
+{auto_labels}
+
+Candidate labels:
+{candidate_labels}
+
+Existing notes:
+{notes}
+
+Assign the final error labels for this erroneous sample.

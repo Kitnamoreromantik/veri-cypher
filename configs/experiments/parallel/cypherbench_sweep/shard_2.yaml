@@ -1,0 +1,17 @@
+extends: ../../cypherbench_sweep.yaml
+
+experiment:
+  name: cypherbench_sweep_parallel_shard_2
+
+memgraph:
+  port: 7689
+  container_name: memgraph-mage-cypherbench-shard-2
+  docker_ports:
+    - "7689:7687"
+    - "7446:7444"
+  start_lab_ui: false
+
+axes:
+  datasets:
+    # - fictional_character
+    - movie

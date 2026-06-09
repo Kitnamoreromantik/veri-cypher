@@ -1,0 +1,17 @@
+extends: ../../cypherbench_sweep.yaml
+
+experiment:
+  name: cypherbench_sweep_parallel_shard_3
+
+memgraph:
+  port: 7690
+  container_name: memgraph-mage-cypherbench-shard-3
+  docker_ports:
+    - "7690:7687"
+    - "7447:7444"
+  start_lab_ui: false
+
+axes:
+  datasets:
+    # - flight_accident
+    - nba
