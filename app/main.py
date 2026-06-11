@@ -1,6 +1,7 @@
 import asyncio
 import json
 import traceback
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,20 @@ from memgraph_lifecycle import ensure_memgraph_running, load_graph_data
 console = Console()
 
 
+@dataclass(frozen=True)
+class QuestionRunResult:
+    """Selected output for one benchmark question."""
+
+    predicted_answer: Any | None
+    predicted_code: str | None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __iter__(self):
+        """Keep backwards-compatible two-value unpacking."""
+        yield self.predicted_answer
+        yield self.predicted_code
+
+
 def experiment_result_row_for_json(row: dict[str, Any]) -> dict[str, Any]:
     """Return a result row without verbose LLM usage details."""
     output_row = dict(row)
@@ -76,7 +91,7 @@ async def run_single_question(
     question: str,
     question_number: int,
     max_attempts: int,
-) -> tuple[Any | None, str | None]:
+) -> QuestionRunResult:
     """
     Runs a single QA example through the pipeline.
 
@@ -87,7 +102,7 @@ async def run_single_question(
         max_attempts (int): Maximum allowed query generation attempts before stopping.
 
     Returns:
-        tuple[Any | None, str | None]: Final answer result and generated query.
+        QuestionRunResult: Selected answer, query, and selection metadata.
     """
     print("\n")
     log_banner(f"QUESTION {question_number}: {question}", 100, "-")
@@ -104,6 +119,7 @@ async def run_single_question(
     attempts = 0
     max_attempts_reached = False
     state_counter = 1
+    attempt_records: list[dict[str, Any]] = []
 
     async for state in graph.astream(initial_state, config=config):
         logger.info(f"Output state:\n\t{dump_pretty_json(recursive_serialize(state))}")
@@ -115,13 +131,18 @@ async def run_single_question(
         # Count each full query attempt (i.e., runner executed) to limit if no convergence:
         if "🔄 Executor" in state:
             attempts += 1
+            executor_state = state.get("🔄 Executor", {})
+            attempt_records.append(_attempt_record_from_executor(attempts, executor_state))
             print(f"Query execution attempts made: {attempts}\n")
 
             if attempts >= max_attempts:
                 max_attempts_reached = True
 
-        if "⚖️ Query evaluator" in state and max_attempts_reached:
+        if "⚖️ Query evaluator" in state:
             evaluator_state = state.get("⚖️ Query evaluator", {})
+            _merge_evaluator_state(attempt_records, evaluator_state)
+            if not max_attempts_reached:
+                continue
             if evaluator_state.get("query_routing_decision") != "Accept":
                 logger.warning(
                     f"Max query attempts ({attempts}) reached without acceptance. Stopped."
@@ -134,24 +155,231 @@ async def run_single_question(
                         expand=False,
                     )
                 )
-                return None, evaluator_state.get("query", None)
+                return _select_nonconverged_question_result(
+                    attempt_records,
+                    evaluator_state=evaluator_state,
+                    max_attempts_reached=True,
+                )
 
     if final_state is None:
-        return None, None
+        return QuestionRunResult(
+            predicted_answer=None,
+            predicted_code=None,
+            metadata=_selection_metadata(
+                attempt_records,
+                selected_attempt=None,
+                converged=False,
+                max_attempts_reached=max_attempts_reached,
+                selected_attempt_policy="no_final_state",
+            ),
+        )
 
     if "📝 Interpreter" in final_state:
         interpreter_state = final_state.get("📝 Interpreter", {})
-        return (
-            interpreter_state.get("response_interpretation", None),
-            interpreter_state.get("query", None),
+        return QuestionRunResult(
+            predicted_answer=interpreter_state.get("response_interpretation", None),
+            predicted_code=interpreter_state.get("query", None),
+            metadata=_selection_metadata(
+                attempt_records,
+                selected_attempt=_latest_matching_attempt(
+                    attempt_records,
+                    interpreter_state.get("query", None),
+                ),
+                converged=True,
+                max_attempts_reached=max_attempts_reached,
+                selected_attempt_policy="interpreter",
+            ),
         )
 
     executor_state = final_state.get("🔄 Executor", {})
     if not executor_state:
         executor_state = final_state.get("⚖️ Query evaluator", {})
-    return (
-        executor_state.get("query_result", None),
+    selected_attempt = _latest_matching_attempt(
+        attempt_records,
         executor_state.get("query", None),
+    )
+    selected_policy = (
+        "accepted"
+        if executor_state.get("query_routing_decision") == "Accept"
+        else "final"
+    )
+    return QuestionRunResult(
+        predicted_answer=executor_state.get("query_result", None),
+        predicted_code=executor_state.get("query", None),
+        metadata=_selection_metadata(
+            attempt_records,
+            selected_attempt=selected_attempt,
+            converged=executor_state.get("query_routing_decision") == "Accept"
+            or "⚖️ Query evaluator" not in final_state,
+            max_attempts_reached=max_attempts_reached,
+            selected_attempt_policy=selected_policy,
+        ),
+    )
+
+
+def _attempt_record_from_executor(
+    attempt_number: int,
+    executor_state: dict[str, Any],
+) -> dict[str, Any]:
+    query_result = executor_state.get("query_result", None)
+    return {
+        "attempt": attempt_number,
+        "query": executor_state.get("query", None),
+        "query_result": query_result,
+        "execution_error": _extract_execution_error(query_result),
+        "query_evaluation": None,
+        "query_routing_decision": None,
+        "query_feedback": None,
+    }
+
+
+def _merge_evaluator_state(
+    attempt_records: list[dict[str, Any]],
+    evaluator_state: dict[str, Any],
+) -> None:
+    if not attempt_records:
+        return
+    query = evaluator_state.get("query", None)
+    attempt = _latest_matching_attempt(attempt_records, query) or attempt_records[-1]
+    attempt["query_result"] = evaluator_state.get(
+        "query_result",
+        attempt.get("query_result"),
+    )
+    attempt["execution_error"] = _extract_execution_error(attempt.get("query_result"))
+    attempt["query_evaluation"] = evaluator_state.get("query_evaluation", None)
+    attempt["query_routing_decision"] = evaluator_state.get(
+        "query_routing_decision",
+        None,
+    )
+    attempt["query_feedback"] = evaluator_state.get("query_feedback", None)
+
+
+def _latest_matching_attempt(
+    attempt_records: list[dict[str, Any]],
+    query: str | None,
+) -> dict[str, Any] | None:
+    if query is None:
+        return attempt_records[-1] if attempt_records else None
+    for attempt in reversed(attempt_records):
+        if attempt.get("query") == query:
+            return attempt
+    return None
+
+
+def _select_nonconverged_question_result(
+    attempt_records: list[dict[str, Any]],
+    *,
+    evaluator_state: dict[str, Any],
+    max_attempts_reached: bool,
+) -> QuestionRunResult:
+    final_attempt = _latest_matching_attempt(
+        attempt_records,
+        evaluator_state.get("query", None),
+    )
+    if final_attempt is None and attempt_records:
+        final_attempt = attempt_records[-1]
+
+    selected_attempt = final_attempt
+    selected_policy = "final_failed_nonconverged"
+    if _is_executable_attempt(final_attempt):
+        selected_policy = "final_executable_nonconverged"
+    else:
+        executable_attempt = _latest_executable_attempt(attempt_records)
+        if executable_attempt is not None:
+            selected_attempt = executable_attempt
+            selected_policy = "best_executable_fallback"
+
+    predicted_answer = None
+    predicted_code = evaluator_state.get("query", None)
+    if selected_attempt is not None:
+        predicted_answer = selected_attempt.get("query_result", None)
+        predicted_code = selected_attempt.get("query", None)
+
+    return QuestionRunResult(
+        predicted_answer=predicted_answer,
+        predicted_code=predicted_code,
+        metadata=_selection_metadata(
+            attempt_records,
+            selected_attempt=selected_attempt,
+            converged=False,
+            max_attempts_reached=max_attempts_reached,
+            selected_attempt_policy=selected_policy,
+        ),
+    )
+
+
+def _latest_executable_attempt(
+    attempt_records: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    for attempt in reversed(attempt_records):
+        if _is_executable_attempt(attempt):
+            return attempt
+    return None
+
+
+def _is_executable_attempt(attempt: dict[str, Any] | None) -> bool:
+    return bool(
+        attempt
+        and attempt.get("query")
+        and attempt.get("query_result") is not None
+        and attempt.get("execution_error") is None
+    )
+
+
+def _extract_execution_error(query_result: Any) -> str | None:
+    if isinstance(query_result, list) and len(query_result) == 1:
+        row = query_result[0]
+        if isinstance(row, dict) and set(row) == {"error"}:
+            return str(row["error"])
+    return None
+
+
+def _selection_metadata(
+    attempt_records: list[dict[str, Any]],
+    *,
+    selected_attempt: dict[str, Any] | None,
+    converged: bool,
+    max_attempts_reached: bool,
+    selected_attempt_policy: str,
+) -> dict[str, Any]:
+    return {
+        "converged": converged,
+        "max_attempts_reached": max_attempts_reached,
+        "selected_attempt": selected_attempt.get("attempt")
+        if selected_attempt is not None
+        else None,
+        "selected_attempt_policy": selected_attempt_policy,
+        "query_execution_attempts": len(attempt_records),
+        "query_attempts": [_attempt_trace(attempt) for attempt in attempt_records],
+    }
+
+
+def _attempt_trace(attempt: dict[str, Any]) -> dict[str, Any]:
+    query_result = attempt.get("query_result")
+    result_row_count = len(query_result) if isinstance(query_result, list) else None
+    return {
+        "attempt": attempt.get("attempt"),
+        "query": attempt.get("query"),
+        "db_executable": _is_executable_attempt(attempt),
+        "execution_error": attempt.get("execution_error"),
+        "result_row_count": result_row_count,
+        "query_evaluation": attempt.get("query_evaluation"),
+        "query_routing_decision": attempt.get("query_routing_decision"),
+        "query_feedback": attempt.get("query_feedback"),
+    }
+
+
+def _coerce_question_run_result(output: Any) -> QuestionRunResult:
+    if isinstance(output, QuestionRunResult):
+        return output
+    if isinstance(output, tuple):
+        if len(output) == 2:
+            return QuestionRunResult(output[0], output[1])
+        if len(output) == 3 and isinstance(output[2], dict):
+            return QuestionRunResult(output[0], output[1], output[2])
+    raise TypeError(
+        "run_single_question must return QuestionRunResult or a "
+        "(predicted_answer, predicted_code) tuple."
     )
 
 
@@ -229,16 +457,22 @@ async def run_benchmark(
         max_retries = runtime.max_llm_api_error_retries
         result: Any | None = None
         query: str | None = None
+        run_metadata: dict[str, Any] = {}
 
         for error_retry_attempts in range(1, max_retries + 1):
             try:
                 # ------------------ RUN THE QUESTION THROUGH THE GRAPH ------------------
-                result, query = await run_single_question(
-                    compiled_graph,
-                    example["question"],
-                    example_n,
-                    max_attempts=runtime.max_query_generation_attempts,
+                question_run = _coerce_question_run_result(
+                    await run_single_question(
+                        compiled_graph,
+                        example["question"],
+                        example_n,
+                        max_attempts=runtime.max_query_generation_attempts,
+                    )
                 )
+                result = question_run.predicted_answer
+                query = question_run.predicted_code
+                run_metadata = question_run.metadata
                 # -------------------------------------------------------------------------
                 break  # success
             except LLMInvocationError:
@@ -269,6 +503,7 @@ async def run_benchmark(
             "from_template": example.get("from_template"),
             "predicted_answer": result,
             "predicted_code": query,
+            **run_metadata,
             "llm_usage": usage_snapshot(
                 session.get(USAGE_SESSION_KEY),
                 include_by_node=False,
