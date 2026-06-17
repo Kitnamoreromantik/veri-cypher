@@ -9,6 +9,7 @@ The generator reads experiment-level metric summaries such as:
 - `*_execution_accuracy.json`
 - `*_provenance_subgraph_jaccard_similarity.json`
 - `*_answer_denotation.json`
+- `*_answer_set_f1.json`
 
 It aggregates repeated runs by `(dataset, LLM, workflow)` using `num_examples`
 as the weight, then writes only:
@@ -57,4 +58,3 @@ Useful options:
 
 The output directory is cleaned after generation so it contains only the current
 `.tex` file and its compiled `.pdf`.
-

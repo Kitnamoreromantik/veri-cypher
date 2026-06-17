@@ -143,7 +143,7 @@ class TemplatePatternMetricPlotDataTests(unittest.TestCase):
 
         self.assertEqual(
             axis_map["basic_(n)-(m0)"],
-            "$\\mathtt{MATCH\\ (n)-[r0]->(m0)}$",
+            "$\\mathtt{(n)-(m0)}$",
         )
 
     def test_axis_label_map_refreshes_stale_generated_labels(self):
@@ -181,13 +181,13 @@ class TemplatePatternMetricPlotDataTests(unittest.TestCase):
             axis_label_font_size(
                 ["$\\mathtt{MATCH\\ (n)-[r0]->(m0<name>)}$"]
             ),
-            9,
+            10,
         )
         self.assertEqual(
             axis_label_font_size(
                 ["$\\mathtt{MATCH\\ (n)-[r0]->(m0<name>),}$"]
             ),
-            8,
+            10,
         )
 
     def test_collect_observations_restores_template_from_configured_dataset(self):
@@ -260,6 +260,8 @@ class TemplatePatternMetricPlotDataTests(unittest.TestCase):
             metric_id=metric_id,
             metric_title=title,
             method=method,
+            llm="test-model",
+            workflow="test-workflow",
             chart_id=chart_id,
             axis=axis,
             value=value,

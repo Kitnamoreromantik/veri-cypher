@@ -1,6 +1,7 @@
 import re
 import logging
 import time
+from collections.abc import MutableMapping
 from dataclasses import asdict, dataclass
 from typing import Any, List, Optional, Protocol
 
@@ -34,6 +35,16 @@ class ProvenanceSubgraphJaccardSimilarityResult:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class ProvenanceNodeSetResult:
+    """Executed provenance node-id set for one Cypher query."""
+
+    node_ids: frozenset[Any] | None = None
+    seconds: float | None = None
+    error: str | None = None
+    warning: str | None = None
 
 
 @dataclass(frozen=True)
@@ -71,15 +82,76 @@ def split_by_union(cypher: str) -> List[str]:
     to get its provenance subgraph. Therefore, we split the cypher query by UNION and get the provenance subgraph
     for each subquery separately.
     """
-    pattern = r'\bUNION(?:\s+ALL)?\b'
+    pattern = re.compile(r'\bUNION(?:\s+ALL)?\b', flags=re.IGNORECASE)
     masked_cypher = _mask_quoted_and_commented(cypher)
     split_queries = []
     start = 0
-    for match in re.finditer(pattern, masked_cypher, flags=re.IGNORECASE):
+    brace_depth = 0
+    index = 0
+    while index < len(masked_cypher):
+        char = masked_cypher[index]
+        if char == "{":
+            brace_depth += 1
+            index += 1
+            continue
+        if char == "}":
+            brace_depth = max(0, brace_depth - 1)
+            index += 1
+            continue
+
+        match = pattern.match(masked_cypher, index)
+        if match is None:
+            index += 1
+            continue
+        if brace_depth != 0:
+            index = match.end()
+            continue
         split_queries.append(cypher[start:match.start()].strip())
         start = match.end()
+        index = match.end()
     split_queries.append(cypher[start:].strip())
     return [query for query in split_queries if query]
+
+
+def provenance_branch_cyphers(cypher: str) -> List[str]:
+    cypher = _strip_leading_query_modifiers(_normalize_query(cypher))
+    top_level_call_inner = extract_top_level_call_inner_query(cypher)
+    if top_level_call_inner is not None:
+        return split_by_union(top_level_call_inner)
+    return split_by_union(cypher)
+
+
+def extract_top_level_call_inner_query(cypher: str) -> str | None:
+    """Return the inner query from a top-level ``CALL { ... }`` block."""
+    masked_cypher = _mask_quoted_and_commented(cypher)
+    match = re.match(r'\s*CALL\s*\{', masked_cypher, flags=re.IGNORECASE)
+    if match is None:
+        return None
+
+    opening_brace = masked_cypher.find("{", match.start(), match.end())
+    if opening_brace < 0:
+        return None
+    closing_brace = matching_closing_brace(masked_cypher, opening_brace)
+    if closing_brace is None:
+        return None
+
+    trailing_query = cypher[closing_brace + 1:].strip()
+    if trailing_query and not _clause_starts_with_any(trailing_query, ["WITH", "RETURN"]):
+        return None
+    return cypher[opening_brace + 1:closing_brace].strip()
+
+
+def matching_closing_brace(masked_cypher: str, opening_brace: int) -> int | None:
+    depth = 0
+    for index in range(opening_brace, len(masked_cypher)):
+        char = masked_cypher[index]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
 
 
 def split_cypher_into_clauses(cypher_query: str) -> list:
@@ -257,7 +329,7 @@ def build_ps_cypher(cypher: str, return_var='node_id', node_element_id_only=Fals
     """
     logger.debug(f'Getting provenance subgraph for cypher: {cypher}')
 
-    cyphers = split_by_union(cypher)
+    cyphers = provenance_branch_cyphers(cypher)
     ps_cyphers = []
     warnings = []
     approximate = False
@@ -337,6 +409,7 @@ def provenance_subgraph_jaccard_similarity_result(
     target_cypher: str | None,
     query_runner: QueryRunner,
     timeout: int = 120,
+    target_cache: MutableMapping[str, ProvenanceNodeSetResult] | None = None,
 ) -> ProvenanceSubgraphJaccardSimilarityResult:
     """Detailed PSJS for two Cypher queries on the currently loaded graph."""
     if not target_cypher or not str(target_cypher).strip():
@@ -352,22 +425,49 @@ def provenance_subgraph_jaccard_similarity_result(
 
     pred_cypher = _normalize_query(pred_cypher)
     target_cypher = _normalize_query(target_cypher)
-    target_build = build_ps_cypher(target_cypher, node_element_id_only=True, return_var='node_id1')
-    if target_build.error:
-        return ProvenanceSubgraphJaccardSimilarityResult(
-            score=0.0,
-            target_error=target_build.error,
-            target_warning=target_build.warning,
+    target_cache_hit = False
+    target_node_result = (
+        target_cache.get(target_cypher) if target_cache is not None else None
+    )
+    if target_node_result is not None:
+        target_cache_hit = True
+        if target_node_result.error:
+            return ProvenanceSubgraphJaccardSimilarityResult(
+                score=0.0,
+                target_seconds=_cached_seconds(target_node_result),
+                target_error=target_node_result.error,
+                target_warning=target_node_result.warning,
+            )
+        target_warning = target_node_result.warning
+    else:
+        target_build = build_ps_cypher(
+            target_cypher,
+            node_element_id_only=True,
+            return_var='node_id1',
         )
+        if target_build.error:
+            target_node_result = ProvenanceNodeSetResult(
+                error=target_build.error,
+                warning=target_build.warning,
+            )
+            if target_cache is not None:
+                target_cache[target_cypher] = target_node_result
+            return ProvenanceSubgraphJaccardSimilarityResult(
+                score=0.0,
+                target_error=target_build.error,
+                target_warning=target_build.warning,
+            )
+        target_ps_cypher = target_build.query or ""
+        target_warning = target_build.warning
+
     pred_build = build_ps_cypher(pred_cypher, node_element_id_only=True, return_var='node_id2')
     if pred_build.error:
         return ProvenanceSubgraphJaccardSimilarityResult(
             score=0.0,
             pred_error=pred_build.error,
-            target_warning=target_build.warning,
+            target_warning=target_warning,
             pred_warning=pred_build.warning,
         )
-    target_ps_cypher = target_build.query or ""
     pred_ps_cypher = pred_build.query or ""
 
     # psjs_cypher = f'CALL {{ {target_ps_cypher} }} CALL {{ {pred_ps_cypher} }} ' \
@@ -376,34 +476,49 @@ def provenance_subgraph_jaccard_similarity_result(
     #               'RETURN CASE WHEN U = 0 THEN 0.0 ELSE 1.0 * I / U END as PSJS'
     # logger.debug(f'PSJS cypher: {psjs_cypher}')
 
-    t0 = time.time()
-    try:
-        result = query_runner.run_query(target_ps_cypher, timeout=timeout)
-        target_ps = {record['node_id1'] for record in result if record.get('node_id1') is not None}
-    except Exception as exc:
-        return ProvenanceSubgraphJaccardSimilarityResult(
-            score=0.0,
-            target_seconds=time.time() - t0,
-            target_error=str(exc),
-            target_warning=target_build.warning,
+    if target_node_result is None:
+        target_node_result = provenance_node_set_result(
+            ps_cypher=target_ps_cypher,
+            return_var='node_id1',
+            query_runner=query_runner,
+            timeout=timeout,
+            warning=target_warning,
         )
-    target_seconds = time.time() - t0
-
-    t0 = time.time()
-    try:
-        result = query_runner.run_query(pred_ps_cypher, timeout=timeout)
-        pred_ps = {record['node_id2'] for record in result if record.get('node_id2') is not None}
-    except Exception as exc:
+        if target_cache is not None:
+            target_cache[target_cypher] = target_node_result
+    target_seconds = (
+        _cached_seconds(target_node_result)
+        if target_cache_hit
+        else target_node_result.seconds
+    )
+    if target_node_result.error:
         return ProvenanceSubgraphJaccardSimilarityResult(
             score=0.0,
             target_seconds=target_seconds,
-            pred_seconds=time.time() - t0,
-            pred_error=str(exc),
-            target_node_count=len(target_ps),
-            target_warning=target_build.warning,
-            pred_warning=pred_build.warning,
+            target_error=target_node_result.error,
+            target_warning=target_node_result.warning,
         )
-    pred_seconds = time.time() - t0
+    target_ps = set(target_node_result.node_ids or frozenset())
+
+    pred_node_result = provenance_node_set_result(
+        ps_cypher=pred_ps_cypher,
+        return_var='node_id2',
+        query_runner=query_runner,
+        timeout=timeout,
+        warning=pred_build.warning,
+    )
+    if pred_node_result.error:
+        return ProvenanceSubgraphJaccardSimilarityResult(
+            score=0.0,
+            target_seconds=target_seconds,
+            pred_seconds=pred_node_result.seconds,
+            pred_error=pred_node_result.error,
+            target_node_count=len(target_ps),
+            target_warning=target_node_result.warning,
+            pred_warning=pred_node_result.warning,
+        )
+    pred_seconds = pred_node_result.seconds
+    pred_ps = set(pred_node_result.node_ids or frozenset())
 
     intersection_size = len(target_ps.intersection(pred_ps))
     union_size = len(target_ps.union(pred_ps))
@@ -416,8 +531,38 @@ def provenance_subgraph_jaccard_similarity_result(
         pred_node_count=len(pred_ps),
         intersection_node_count=intersection_size,
         union_node_count=union_size,
-        target_warning=target_build.warning,
-        pred_warning=pred_build.warning,
+        target_warning=target_node_result.warning,
+        pred_warning=pred_node_result.warning,
+    )
+
+
+def provenance_node_set_result(
+    *,
+    ps_cypher: str,
+    return_var: str,
+    query_runner: QueryRunner,
+    timeout: int,
+    warning: str | None = None,
+) -> ProvenanceNodeSetResult:
+    """Execute one provenance Cypher query and return its node-id set."""
+    t0 = time.time()
+    try:
+        result = query_runner.run_query(ps_cypher, timeout=timeout)
+        node_ids = frozenset(
+            record[return_var]
+            for record in result
+            if record.get(return_var) is not None
+        )
+    except Exception as exc:
+        return ProvenanceNodeSetResult(
+            seconds=time.time() - t0,
+            error=str(exc),
+            warning=warning,
+        )
+    return ProvenanceNodeSetResult(
+        node_ids=node_ids,
+        seconds=time.time() - t0,
+        warning=warning,
     )
 
 
@@ -425,6 +570,12 @@ def jaccard_similarity(a: set[Any], b: set[Any]) -> float:
     if not a and not b:
         return 1.0
     return len(a & b) / len(a | b)
+
+
+def _cached_seconds(result: ProvenanceNodeSetResult) -> float | None:
+    if result.seconds is None:
+        return None
+    return 0.0
 
 
 def _normalize_query(query: str) -> str:

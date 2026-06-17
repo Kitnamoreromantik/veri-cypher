@@ -5,9 +5,11 @@ import unittest
 
 from app.metrics.latex_table.run import (
     build_metric_matrix,
+    build_table_rows,
     cleanup_output_dir,
     discover_metric_paths,
     load_experiment_summaries,
+    render_latex_table,
     render_standalone_latex_document,
     render_workflow_metric_table,
     selected_metric_specs,
@@ -66,15 +68,149 @@ class MetricsLatexTableTests(unittest.TestCase):
             )
 
         self.assertIn("\\begin{table*}[t]", table)
-        self.assertIn("\\multirow{2}{*}{\\textbf{Dataset}}", table)
-        self.assertIn("\\multirow{2}{*}{\\textbf{Metric}}", table)
+        self.assertIn(
+            "\\textbf{Graph} & \\textbf{Metric} & \\rule{0pt}{2.8ex}\\textbf{Single}",
+            table,
+        )
+        self.assertNotIn("\\multirow{2}{*}[0.9ex]{\\textbf{Graph}}", table)
         self.assertIn("\\multicolumn{2}{c|}{\\textbf{Model A}}", table)
-        self.assertIn("\\textbf{Single} & \\textbf{Agentic}", table)
+        self.assertIn("\\hhline{~~|--|--}", table)
+        self.assertNotIn("\\noalign{\\vskip 2pt}", table)
+        self.assertIn(
+            "\\rule{0pt}{2.8ex}\\textbf{Single} & "
+            "\\rule{0pt}{2.8ex}\\textbf{VeriCypher}",
+            table,
+        )
         self.assertIn("company", table)
-        self.assertIn("flight accident", table)
+        self.assertIn("\\shortstack{flight\\\\accident}", table)
         self.assertIn("EA & 60.00\\% & 80.00\\%", table)
         self.assertIn("\\textbf{Average}", table)
         self.assertIn("\\label{table:workflow_metric_comparison}", table)
+
+    def test_matrix_renderer_skips_metric_rows_without_values(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            self.write_metric(
+                root / "company" / "run1_execution_accuracy.json",
+                self.metric_payload(
+                    metric="execution_accuracy",
+                    experiment_result_id="company_answers_single_llm_model-a_20260604_010203",
+                    workflow="single_llm",
+                    llm_model="openrouter:test/model-a",
+                    mean_execution_accuracy=0.6,
+                ),
+            )
+
+            summaries = load_experiment_summaries(discover_metric_paths(root))
+            metric_specs = selected_metric_specs(
+                {"execution_accuracy", "llm_answer_judge"}
+            )
+            table_data = build_metric_matrix(summaries, metric_specs=metric_specs)
+            table = render_workflow_metric_table(
+                table_data,
+                metric_specs=metric_specs,
+                caption="Metrics",
+                label="table:workflow_metric_comparison",
+                score_scale="percent",
+            )
+
+        self.assertIn("EA & 60.00\\%", table)
+        self.assertNotIn("LLM Judge", table)
+
+    def test_answer_set_f1_is_available_for_final_table(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            self.write_metric(
+                root / "company" / "run1_answer_set_f1.json",
+                self.metric_payload(
+                    metric="answer_set_f1",
+                    experiment_result_id="company_answers_single_llm_model-a_20260604_010203",
+                    workflow="single_llm",
+                    llm_model="openrouter:test/model-a",
+                    mean_answer_set_f1_norm=0.9,
+                ),
+            )
+
+            summaries = load_experiment_summaries(discover_metric_paths(root))
+            metric_specs = selected_metric_specs({"answer_set_f1_norm"})
+            table_data = build_metric_matrix(summaries, metric_specs=metric_specs)
+            table = render_workflow_metric_table(
+                table_data,
+                metric_specs=metric_specs,
+                caption="Metrics",
+                label="table:workflow_metric_comparison",
+                score_scale="percent",
+            )
+
+        self.assertIn("Set F1 & 90.00\\%", table)
+
+    def test_matrix_header_renders_multiline_workflow_label(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            self.write_metric(
+                root / "company" / "run1_execution_accuracy.json",
+                self.metric_payload(
+                    metric="execution_accuracy",
+                    experiment_result_id="company_answers_no_entity_model-a_20260604_010203",
+                    workflow="veri_cypher_no_entity_check",
+                    llm_model="openrouter:test/model-a",
+                    mean_execution_accuracy=0.6,
+                ),
+            )
+
+            summaries = load_experiment_summaries(discover_metric_paths(root))
+            metric_specs = selected_metric_specs({"execution_accuracy"})
+            table_data = build_metric_matrix(summaries, metric_specs=metric_specs)
+            table = render_workflow_metric_table(
+                table_data,
+                metric_specs=metric_specs,
+                caption="Metrics",
+                label="table:workflow_metric_comparison",
+                score_scale="percent",
+            )
+
+        self.assertIn(
+            "\\shortstack{\\rule{0pt}{2.8ex}\\textbf{VeriCypher}"
+            "\\\\\\textbf{(no entity check)}}",
+            table,
+        )
+
+    def test_row_renderer_skips_metric_columns_without_values(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            self.write_metric(
+                root / "company" / "run1_execution_accuracy.json",
+                self.metric_payload(
+                    metric="execution_accuracy",
+                    experiment_result_id="company_answers_single_llm_model-a_20260604_010203",
+                    workflow="single_llm",
+                    llm_model="openrouter:test/model-a",
+                    mean_execution_accuracy=0.6,
+                ),
+            )
+
+            summaries = load_experiment_summaries(discover_metric_paths(root))
+            metric_specs = selected_metric_specs(
+                {"execution_accuracy", "llm_answer_judge"}
+            )
+            rows = build_table_rows(
+                summaries,
+                group_by="workflow",
+                selected_metric_ids={"execution_accuracy", "llm_answer_judge"},
+                include_overall=False,
+            )
+            table = render_latex_table(
+                rows,
+                metric_specs=metric_specs,
+                group_by="workflow",
+                caption="Metrics",
+                label="table:workflow_metric_comparison",
+                score_scale="percent",
+                bold_best=False,
+            )
+
+        self.assertIn("Graph & Workflow & Runs & N & EA", table)
+        self.assertNotIn("LLM Judge", table)
 
     def test_matrix_aggregates_duplicate_runs_with_example_weights(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -108,7 +244,12 @@ class MetricsLatexTableTests(unittest.TestCase):
 
         self.assertEqual(
             table_data.values[
-                ("company", "execution_accuracy", "openrouter:test/model-a", "single_llm")
+                (
+                    "company",
+                    "execution_accuracy",
+                    "openrouter:test/model-a",
+                    "single_llm",
+                )
             ],
             0.75,
         )
@@ -126,6 +267,7 @@ class MetricsLatexTableTests(unittest.TestCase):
 
         self.assertIn("\\documentclass{article}", document)
         self.assertIn("\\usepackage{graphicx}", document)
+        self.assertIn("\\usepackage{hhline}", document)
         self.assertIn("\\usepackage{multirow}", document)
         self.assertIn("\\begin{document}", document)
         self.assertIn("\\begin{table*}[t]", document)
@@ -180,4 +322,3 @@ class MetricsLatexTableTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

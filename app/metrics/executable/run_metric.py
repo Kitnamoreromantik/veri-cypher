@@ -26,6 +26,7 @@ from experiment_config import (  # noqa: E402
     load_experiment_config,
 )
 from memgraph_lifecycle import ensure_memgraph_running, load_graph_data  # noqa: E402
+from metrics.answer_denotation.metric import extract_execution_error  # noqa: E402
 from metrics.executable.metric import (  # noqa: E402
     MemgraphQueryRunner,
     executable_result,
@@ -38,6 +39,8 @@ KNOWN_METRIC_SUFFIXES = (
     "_executable",
     "_provenance_subgraph_jaccard_similarity",
     "_answer_denotation",
+    "_answer_set_f1",
+    "_llm_answer_judge",
 )
 
 
@@ -67,11 +70,13 @@ def main() -> None:
         )
         return
 
-    ensure_memgraph_running(config.runtime.memgraph)
-    runner = MemgraphQueryRunner(
-        host=config.runtime.memgraph.host,
-        port=config.runtime.memgraph.port,
-    )
+    runner: MemgraphQueryRunner | None = None
+    if not args.from_saved_answers:
+        ensure_memgraph_running(config.runtime.memgraph)
+        runner = MemgraphQueryRunner(
+            host=config.runtime.memgraph.host,
+            port=config.runtime.memgraph.port,
+        )
 
     loaded_graph_key: tuple[str, str] | None = None
     completed = 0
@@ -81,12 +86,16 @@ def main() -> None:
             skipped += 1
             continue
 
-        graph_key = (case.graph.name, case.graph.graph_data_path)
-        if graph_key != loaded_graph_key:
-            load_graph_data(config.runtime.memgraph, case.graph)
-            loaded_graph_key = graph_key
+        if not args.from_saved_answers:
+            graph_key = (case.graph.name, case.graph.graph_data_path)
+            if graph_key != loaded_graph_key:
+                load_graph_data(config.runtime.memgraph, case.graph)
+                loaded_graph_key = graph_key
 
-        print(f"Calculating executable metric: {source_path}")
+        if args.from_saved_answers:
+            print(f"Calculating executable metric from saved answers: {source_path}")
+        else:
+            print(f"Calculating executable metric: {source_path}")
         evaluate_result_file(
             source_path=source_path,
             output_path=output_path,
@@ -94,6 +103,7 @@ def main() -> None:
             config_path=config_path,
             runner=runner,
             timeout=args.timeout,
+            from_saved_answers=args.from_saved_answers,
         )
         completed += 1
 
@@ -127,6 +137,14 @@ def parse_args() -> argparse.Namespace:
         "--force",
         action="store_true",
         help="Recalculate metric outputs even when they already exist.",
+    )
+    parser.add_argument(
+        "--from-saved-answers",
+        action="store_true",
+        help=(
+            "Infer executability from saved predicted_answer fields instead of "
+            "executing Cypher. This mode does not start Memgraph."
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -197,8 +215,9 @@ def evaluate_result_file(
     output_path: Path,
     case: ExperimentCase,
     config_path: Path,
-    runner: MemgraphQueryRunner,
+    runner: MemgraphQueryRunner | None,
     timeout: int,
+    from_saved_answers: bool = False,
 ) -> None:
     with source_path.open("r", encoding="utf-8") as file:
         examples = json.load(file)
@@ -222,12 +241,23 @@ def evaluate_result_file(
         else:
             expected_code = example.get("expected_code")
             predicted_code = example.get("predicted_code")
-            metric_result = executable_result(
-                pred_cypher=predicted_code,
-                query_runner=runner,
-                timeout=timeout,
-            )
-            result = metric_result.to_dict()
+            if from_saved_answers:
+                result = executable_from_saved_answer(
+                    predicted_code=predicted_code,
+                    predicted_answer=example.get("predicted_answer"),
+                )
+            else:
+                if runner is None:
+                    raise ValueError(
+                        "A Memgraph query runner is required unless "
+                        "--from-saved-answers is used."
+                    )
+                metric_result = executable_result(
+                    pred_cypher=predicted_code,
+                    query_runner=runner,
+                    timeout=timeout,
+                )
+                result = metric_result.to_dict()
             question = example.get("question")
 
         scores.append(float(result["score"]))
@@ -247,7 +277,11 @@ def evaluate_result_file(
     mean_score = sum(scores) / len(scores) if scores else 0.0
     payload = {
         "metric": "executable",
-        "metric_version": 1,
+        "metric_version": 2 if from_saved_answers else 1,
+        "calculation_mode": (
+            "saved_answers" if from_saved_answers else "cypher_execution"
+        ),
+        "from_saved_answers": from_saved_answers,
         "calculated_at": datetime.now(timezone.utc).isoformat(),
         "experiment_result_id": source_path.stem,
         "source_result_path": relative_path_text(source_path),
@@ -266,6 +300,40 @@ def evaluate_result_file(
     with output_path.open("w", encoding="utf-8") as file:
         json.dump(payload, file, indent=2, ensure_ascii=False)
     print(f"Wrote metric output: {output_path}")
+
+
+def executable_from_saved_answer(
+    *,
+    predicted_code: Any,
+    predicted_answer: Any,
+) -> dict[str, Any]:
+    """Return executable-shaped fields from a saved executor result."""
+    if not predicted_code or not str(predicted_code).strip():
+        return {
+            "score": 0.0,
+            "pred_seconds": 0.0,
+            "pred_error": "Missing predicted Cypher",
+        }
+    if predicted_answer is None:
+        return {
+            "score": 0.0,
+            "pred_seconds": 0.0,
+            "pred_error": "Missing predicted answer",
+        }
+
+    execution_error = extract_execution_error(predicted_answer)
+    if execution_error is not None:
+        return {
+            "score": 0.0,
+            "pred_seconds": 0.0,
+            "pred_error": execution_error,
+        }
+
+    return {
+        "score": 1.0,
+        "pred_seconds": 0.0,
+        "pred_error": None,
+    }
 
 
 def resolve_repo_path(path: str | Path) -> Path:

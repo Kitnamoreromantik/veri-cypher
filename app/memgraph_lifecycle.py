@@ -7,15 +7,18 @@ import subprocess
 import time
 from pathlib import Path
 from platform import system
-from typing import Sequence
+from typing import Any, Iterator, Sequence
 
 from experiment_config import GraphConfig, MemgraphConfig
+import mgclient
 from rich import print
 
 MEMGRAPH_LAB_CONTAINER_NAME = "memgraph-lab"
 MEMGRAPH_LAB_IMAGE = "memgraph/lab"
 MEMGRAPH_LAB_PORT_MAPPING = "3000:3000"
 MEMGRAPH_LAB_HOST = "host.docker.internal"
+FLAT_JSON_IMPORT_BATCH_SIZE = 1_000
+FLAT_JSON_IMPORT_CHUNK_SIZE = 1024 * 1024
 
 
 def ensure_memgraph_running(config: MemgraphConfig) -> None:
@@ -90,17 +93,339 @@ def load_graph_data(config: MemgraphConfig, graph: GraphConfig) -> None:
         )
 
     remote_path = f"{config.query_modules_dir.rstrip('/')}/{graph_path.name}"
+    use_streaming_import = _is_flat_graph_json(graph_path)
     print(f"Loading graph into Memgraph: {graph.name}")
     print(f"  source: {graph_path}")
-    print(f"  target: {config.container_name}:{remote_path}")
+    if use_streaming_import:
+        print("  target: Memgraph Bolt streaming import")
+    else:
+        print(f"  target: {config.container_name}:{remote_path}")
 
-    print("Copying graph JSON into the Memgraph container...")
-    _copy_graph_json_to_container(config, graph_path, remote_path)
     print("Clearing existing graph data...")
     _run_mgconsole(config, "MATCH (n) DETACH DELETE n;")
-    print(f"Importing graph via {config.import_procedure}...")
-    _run_mgconsole(config, f'CALL {config.import_procedure}("{remote_path}");')
+    print("Freeing deleted graph memory...")
+    _run_mgconsole(config, "FREE MEMORY;")
+
+    if use_streaming_import:
+        print("Importing flat graph JSON via streaming batches...")
+        _import_flat_graph_json(config, graph_path)
+    else:
+        print("Copying graph JSON into the Memgraph container...")
+        _copy_graph_json_to_container(config, graph_path, remote_path)
+        print(f"Importing graph via {config.import_procedure}...")
+        _run_mgconsole(config, f'CALL {config.import_procedure}("{remote_path}");')
+
     _print_graph_stats(config)
+
+
+def _is_flat_graph_json(graph_path: Path) -> bool:
+    """Return whether the file looks like export_util/import_util flat JSON."""
+    try:
+        first_object = next(_iter_json_array(graph_path))
+    except StopIteration:
+        return True
+    except (OSError, ValueError, json.JSONDecodeError, TypeError):
+        return False
+
+    return (
+        isinstance(first_object, dict)
+        and first_object.get("type") in {"node", "relationship"}
+        and "id" in first_object
+        and "properties" in first_object
+    )
+
+
+def _import_flat_graph_json(config: MemgraphConfig, graph_path: Path) -> None:
+    """Import flat node/relationship JSON without loading the whole file."""
+    conn = mgclient.connect(host=config.host, port=config.port)
+    conn.autocommit = True
+    cursor = conn.cursor()
+
+    node_batches: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    relationship_batches: dict[str, list[dict[str, Any]]] = {}
+    vertex_ids: dict[Any, int] = {}
+    node_count = 0
+    relationship_count = 0
+    relationships_started = False
+
+    try:
+        for graph_object in _iter_json_array(graph_path):
+            object_type = _graph_object_type(graph_object)
+            if object_type == "node":
+                if relationships_started:
+                    raise ValueError(
+                        "Flat graph JSON must list all nodes before relationships."
+                    )
+                labels, row = _node_import_row(graph_object)
+                node_batches.setdefault(labels, []).append(row)
+                if len(node_batches[labels]) >= FLAT_JSON_IMPORT_BATCH_SIZE:
+                    node_count += _flush_node_batch(
+                        cursor,
+                        labels,
+                        node_batches,
+                        vertex_ids,
+                    )
+            elif object_type == "relationship":
+                if not relationships_started:
+                    node_count += _flush_all_node_batches(
+                        cursor,
+                        node_batches,
+                        vertex_ids,
+                    )
+                    relationships_started = True
+                edge_type, row = _relationship_import_row(graph_object, vertex_ids)
+                relationship_batches.setdefault(edge_type, []).append(row)
+                if len(relationship_batches[edge_type]) >= FLAT_JSON_IMPORT_BATCH_SIZE:
+                    relationship_count += _flush_relationship_batch(
+                        cursor,
+                        edge_type,
+                        relationship_batches,
+                    )
+            else:
+                raise ValueError(f"Unsupported graph object type: {object_type!r}")
+
+        node_count += _flush_all_node_batches(cursor, node_batches, vertex_ids)
+        relationship_count += _flush_all_relationship_batches(
+            cursor,
+            relationship_batches,
+        )
+        print(
+            f"Streaming import created {node_count} nodes and "
+            f"{relationship_count} relationships."
+        )
+    finally:
+        conn.close()
+
+
+def _iter_json_array(path: Path) -> Iterator[Any]:
+    """Yield items from a top-level JSON array without materializing it."""
+    with path.open("r", encoding="utf-8") as file:
+        chars = _iter_file_chars(file)
+        first_char = _next_non_whitespace(chars)
+        if first_char is None:
+            raise ValueError(f"JSON file is empty: {path}")
+        if first_char != "[":
+            raise ValueError(f"Expected top-level JSON array: {path}")
+
+        while True:
+            char = _next_non_whitespace(chars)
+            if char is None:
+                raise ValueError(f"Unterminated JSON array: {path}")
+            if char == "]":
+                return
+            if char == ",":
+                char = _next_non_whitespace(chars)
+                if char is None:
+                    raise ValueError(f"Unterminated JSON array: {path}")
+                if char == "]":
+                    raise ValueError(f"Trailing comma in JSON array: {path}")
+
+            if char != "{":
+                raise ValueError(f"Expected JSON object in top-level array: {path}")
+            yield json.loads(_read_json_object(chars, char))
+
+
+def _iter_file_chars(file: Any) -> Iterator[str]:
+    while chunk := file.read(FLAT_JSON_IMPORT_CHUNK_SIZE):
+        yield from chunk
+
+
+def _next_non_whitespace(chars: Iterator[str]) -> str | None:
+    for char in chars:
+        if not char.isspace():
+            return char
+    return None
+
+
+def _read_json_object(chars: Iterator[str], first_char: str) -> str:
+    """Read one JSON object, preserving nested objects and quoted braces."""
+    parts = [first_char]
+    depth = 1
+    in_string = False
+    escaped = False
+
+    for char in chars:
+        parts.append(char)
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return "".join(parts)
+
+    raise ValueError("Unterminated JSON object in top-level array.")
+
+
+def _graph_object_type(graph_object: Any) -> str:
+    if not isinstance(graph_object, dict):
+        raise TypeError(f"Graph object must be a mapping, got {type(graph_object)}")
+    object_type = graph_object.get("type")
+    if not isinstance(object_type, str):
+        raise TypeError("Graph object field 'type' must be a string.")
+    return object_type
+
+
+def _node_import_row(
+    graph_object: dict[str, Any],
+) -> tuple[tuple[str, ...], dict[str, Any]]:
+    labels = graph_object.get("labels")
+    if not isinstance(labels, list) or not all(
+        isinstance(label, str) for label in labels
+    ):
+        raise TypeError("Node graph object field 'labels' must be a string list.")
+
+    return tuple(labels), {
+        "id": graph_object["id"],
+        "properties": _graph_object_properties(graph_object),
+    }
+
+
+def _relationship_import_row(
+    graph_object: dict[str, Any],
+    vertex_ids: dict[Any, int],
+) -> tuple[str, dict[str, Any]]:
+    edge_type = graph_object.get("label")
+    if not isinstance(edge_type, str):
+        raise TypeError("Relationship graph object field 'label' must be a string.")
+
+    for key in ("start", "end"):
+        if key not in graph_object:
+            raise KeyError(f"Relationship graph object is missing '{key}'.")
+
+    start_external_id = graph_object["start"]
+    end_external_id = graph_object["end"]
+    try:
+        start_id = vertex_ids[start_external_id]
+        end_id = vertex_ids[end_external_id]
+    except KeyError as exc:
+        raise KeyError(
+            f"Relationship endpoint was not imported as a node: {exc.args[0]!r}"
+        ) from exc
+
+    return edge_type, {
+        "start_id": start_id,
+        "end_id": end_id,
+        "properties": _graph_object_properties(graph_object),
+    }
+
+
+def _graph_object_properties(graph_object: dict[str, Any]) -> dict[str, Any]:
+    properties = graph_object.get("properties")
+    if not isinstance(properties, dict):
+        raise TypeError("Graph object field 'properties' must be a mapping.")
+    return properties
+
+
+def _flush_all_node_batches(
+    cursor: mgclient.Cursor,
+    batches: dict[tuple[str, ...], list[dict[str, Any]]],
+    vertex_ids: dict[Any, int],
+) -> int:
+    imported = 0
+    for labels in list(batches):
+        imported += _flush_node_batch(cursor, labels, batches, vertex_ids)
+    return imported
+
+
+def _flush_node_batch(
+    cursor: mgclient.Cursor,
+    labels: tuple[str, ...],
+    batches: dict[tuple[str, ...], list[dict[str, Any]]],
+    vertex_ids: dict[Any, int],
+) -> int:
+    rows = batches.pop(labels, [])
+    if not rows:
+        return 0
+
+    labels_text = ":".join(_cypher_identifier(label) for label in labels)
+    node_pattern = f"node:{labels_text}" if labels_text else "node"
+    query = (
+        f"UNWIND $rows AS row "
+        f"CREATE ({node_pattern}) "
+        f"SET node = row.properties "
+        f"RETURN row.id, id(node)"
+    )
+    _execute_mgclient(cursor, query, {"rows": rows})
+    result = cursor.fetchall()
+    if len(result) != len(rows):
+        raise RuntimeError(
+            f"Expected to create {len(rows)} nodes, created {len(result)}."
+        )
+    for external_id, internal_id in result:
+        vertex_ids[external_id] = int(internal_id)
+    return len(result)
+
+
+def _flush_all_relationship_batches(
+    cursor: mgclient.Cursor,
+    batches: dict[str, list[dict[str, Any]]],
+) -> int:
+    imported = 0
+    for edge_type in list(batches):
+        imported += _flush_relationship_batch(cursor, edge_type, batches)
+    return imported
+
+
+def _flush_relationship_batch(
+    cursor: mgclient.Cursor,
+    edge_type: str,
+    batches: dict[str, list[dict[str, Any]]],
+) -> int:
+    rows = batches.pop(edge_type, [])
+    if not rows:
+        return 0
+
+    query = (
+        f"UNWIND $rows AS row "
+        f"MATCH (start) WHERE id(start) = row.start_id "
+        f"MATCH (end) WHERE id(end) = row.end_id "
+        f"CREATE (start)-[relationship:{_cypher_identifier(edge_type)}]->(end) "
+        f"SET relationship = row.properties "
+        f"RETURN count(relationship)"
+    )
+    created = _execute_count_query(cursor, query, {"rows": rows})
+    if created != len(rows):
+        raise RuntimeError(
+            f"Expected to create {len(rows)} {edge_type} relationships, "
+            f"created {created}. Some relationship endpoints were not found."
+        )
+    return created
+
+
+def _execute_count_query(
+    cursor: mgclient.Cursor,
+    query: str,
+    parameters: dict[str, Any],
+) -> int:
+    _execute_mgclient(cursor, query, parameters)
+    result = cursor.fetchall()
+    if not result:
+        return 0
+    return int(result[0][0])
+
+
+def _execute_mgclient(
+    cursor: mgclient.Cursor,
+    query: str,
+    parameters: dict[str, Any] | None = None,
+) -> None:
+    cursor.execute(query, parameters or {})
+
+
+def _cypher_identifier(identifier: str) -> str:
+    """Return a safely escaped Cypher identifier."""
+    return f"`{identifier.replace('`', '``')}`"
 
 
 def _copy_graph_json_to_container(

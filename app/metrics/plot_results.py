@@ -1,6 +1,6 @@
 """Draw radar charts from saved metric result JSON files.
 
-The script writes one SVG per metric score and aggregates repeated runs by graph/dataset. It is dependency-free and renders SVG directly.
+The script writes one PNG per metric score and aggregates repeated runs by graph/dataset.
 
 Examples:
   uv run python app/metrics/plot_results.py experimental_results/CypherBench_parallel
@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 from dataclasses import dataclass
-from html import escape
 import glob
 import json
 import math
@@ -35,20 +34,33 @@ if str(APP_ROOT) not in sys.path:
 
 KNOWN_METRIC_SUFFIXES = (
     "_answer_denotation",
+    "_answer_set_f1",
     "_executable",
     "_execution_accuracy",
     "_provenance_subgraph_jaccard_similarity",
+    "_llm_answer_judge",
 )
 
 COLORS = (
-    "#8e5bb5",
-    "#3aa889",
-    "#2f7fa8",
-    "#d9732e",
-    "#c84e62",
-    "#6f8f3a",
-    "#b65a9b",
-    "#4c6fb3",
+    "#4C78A8",
+    "#D65F5F",
+    "#B07AA1",
+    "#F28E2B",
+    "#59A14F",
+    "#8CD17D",
+    "#9C755F",
+    "#79706E",
+)
+
+SERIES_COLOR_OVERRIDES = {
+    "veri_cypher": "#D65F5F",
+    "veri_cypher_no_entity_check": "#B07AA1",
+}
+
+COMBINED_DOMAIN_METRIC_IDS = (
+    "executable",
+    "answer_set_f1_norm",
+    "provenance_subgraph_jaccard_similarity",
 )
 
 
@@ -127,6 +139,20 @@ METRIC_SPECS = (
         row_field="answer_row_f1_norm",
         title="Answer Row F1",
     ),
+    MetricSpec(
+        source_metric="answer_set_f1",
+        metric_id="answer_set_f1_norm",
+        mean_field="mean_answer_set_f1_norm",
+        row_field="answer_set_f1_norm",
+        title="Answer Set F1",
+    ),
+    MetricSpec(
+        source_metric="llm_answer_judge",
+        metric_id="llm_answer_judge",
+        mean_field="mean_llm_judge_score",
+        row_field="llm_judge_score",
+        title="LLM Answer Judge",
+    ),
 )
 
 
@@ -173,7 +199,7 @@ def main() -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Draw one radar SVG per metric score from saved experiment metric JSONs, "
+            "Draw one radar PNG per metric score from saved experiment metric JSONs, "
             "aggregated by graph/dataset."
         )
     )
@@ -216,7 +242,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--hide-title",
         action="store_true",
-        help="Hide the metric title inside the SVG for a tighter chart-only export.",
+        help="Hide the metric title inside the PNG for a tighter chart-only export.",
     )
     return parser.parse_args()
 
@@ -464,6 +490,7 @@ def write_comparison_plot_tree(
             title_prefix=title_prefix,
             max_value=max_value,
             show_title=show_title,
+            combined_metric_ids=COMBINED_DOMAIN_METRIC_IDS,
         )
     )
 
@@ -493,6 +520,7 @@ def write_grouped_chart_sets(
     title_prefix: str,
     max_value: float,
     show_title: bool = True,
+    combined_metric_ids: tuple[str, ...] = (),
 ) -> list[Path]:
     grouped: dict[str, list[MetricObservation]] = defaultdict(list)
     for observation in observations:
@@ -508,6 +536,7 @@ def write_grouped_chart_sets(
                 title_prefix=title_prefix,
                 max_value=max_value,
                 show_title=show_title,
+                combined_metric_ids=combined_metric_ids,
             )
         )
     return written
@@ -520,11 +549,12 @@ def write_chart_set(
     title_prefix: str,
     max_value: float,
     show_title: bool = True,
+    combined_metric_ids: tuple[str, ...] = (),
 ) -> list[Path]:
     written: list[Path] = []
     for chart in charts:
-        output_path = out_dir / f"{chart.metric_id}_by_graph.svg"
-        write_radar_svg(
+        output_path = out_dir / f"{chart.metric_id}_by_graph.png"
+        write_radar_png(
             chart=chart,
             output_path=output_path,
             title_prefix=title_prefix,
@@ -532,15 +562,22 @@ def write_chart_set(
             show_title=show_title,
         )
         written.append(output_path)
+    if combined_metric_ids:
+        combined_path = out_dir / "core_metrics_by_graph.png"
+        wrote_combined = write_combined_radar_png(
+            charts=charts,
+            metric_ids=combined_metric_ids,
+            output_path=combined_path,
+            title_prefix=title_prefix,
+            max_value=max_value,
+            show_title=show_title,
+        )
+        if wrote_combined:
+            written.append(combined_path)
     return written
 
 
-def safe_path_part(value: str) -> str:
-    path_part = re.sub(r"[^a-z0-9_.-]+", "-", value.strip().lower())
-    return path_part.strip("-") or "unknown"
-
-
-def write_radar_svg(
+def write_radar_png(
     *,
     chart: ChartData,
     output_path: Path,
@@ -550,260 +587,282 @@ def write_radar_svg(
 ) -> None:
     if max_value <= 0:
         raise ValueError("--max-value must be greater than zero.")
+    if not chart.graphs:
+        return
 
-    width = 980
-    height = 760
-    center_x = width / 2
-    center_y = 370
-    radius = 220
-    title = f"{title_prefix} {chart.title} by Graph".strip()
-    angles = radar_angles(len(chart.graphs))
-    color_by_series = {
-        series: COLORS[index % len(COLORS)] for index, series in enumerate(chart.series)
-    }
+    import matplotlib.pyplot as plt
 
-    svg: list[str] = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-        f'viewBox="0 0 {width} {height}">',
-        "<style>",
-        "text { font-family: Inter, -apple-system, BlinkMacSystemFont, "
-        "'Segoe UI', sans-serif; fill: #101418; }",
-        ".title { font-size: 25px; font-weight: 800; }",
-        ".axis-label { font-size: 21px; font-weight: 700; }",
-        ".grid-label { font-size: 16px; fill: #5f666e; }",
-        ".legend { font-size: 18px; font-weight: 650; }",
-        "</style>",
-        f'<rect x="0" y="0" width="{width}" height="{height}" fill="#ffffff"/>',
-    ]
-    if show_title:
-        svg.append(svg_text(center_x, 36, title, class_name="title", anchor="middle"))
-    svg.extend(draw_grid(center_x, center_y, radius, angles, max_value))
-    svg.extend(draw_axes(center_x, center_y, radius, angles, chart.graphs))
-
-    for series in chart.series:
-        color = color_by_series[series]
-        points = series_points(
-            chart=chart,
-            series=series,
-            center_x=center_x,
-            center_y=center_y,
-            radius=radius,
-            angles=angles,
-            max_value=max_value,
-        )
-        if not points:
-            continue
-        svg.extend(draw_series(points=points, color=color, closed=len(points) >= 3))
-
-    svg.extend(
-        draw_legend(
-            series=chart.series,
-            color_by_series=color_by_series,
-            left=78,
-            top=700,
-            width=840,
-        )
+    fig = plt.figure(figsize=(9.6, 6.4), facecolor="white")
+    ax = fig.add_subplot(111, polar=True, facecolor="white")
+    handles, labels = plot_radar_axes(
+        ax,
+        chart=chart,
+        title_prefix=title_prefix,
+        max_value=max_value,
+        show_title=show_title,
     )
-    svg.append("</svg>")
+    ax.legend(
+        handles,
+        labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, -0.20),
+        ncol=min(4, max(1, len(chart.series))),
+        frameon=False,
+        fontsize=12,
+        prop={"weight": "normal", "size": 12},
+    )
+    fig.tight_layout(pad=1.2)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text("\n".join(svg) + "\n", encoding="utf-8")
+    fig.savefig(
+        output_path,
+        format="png",
+        facecolor="white",
+        bbox_inches="tight",
+        dpi=300,
+    )
+    plt.close(fig)
 
 
-def radar_angles(count: int) -> tuple[float, ...]:
-    if count <= 0:
-        return ()
-    if count == 1:
-        return (-math.pi / 2,)
-    if count == 2:
-        return (-math.pi / 2, math.pi / 2)
-    return tuple(-math.pi / 2 + 2 * math.pi * index / count for index in range(count))
-
-
-def draw_grid(
-    center_x: float,
-    center_y: float,
-    radius: float,
-    angles: tuple[float, ...],
+def write_combined_radar_png(
+    *,
+    charts: list[ChartData],
+    metric_ids: tuple[str, ...],
+    output_path: Path,
+    title_prefix: str,
     max_value: float,
-) -> list[str]:
-    svg: list[str] = []
-    levels = (0.2, 0.4, 0.6, 0.8, 1.0)
-    for level in levels:
-        level_radius = radius * level
-        if len(angles) >= 3:
-            ring_points = [
-                polar_point(center_x, center_y, level_radius, angle) for angle in angles
-            ]
-            svg.append(
-                svg_polyline(
-                    ring_points,
-                    stroke="#707780",
-                    stroke_width=1.2,
-                    fill="none",
-                    dasharray="4 4",
-                    closed=True,
-                )
-            )
-        else:
-            svg.append(
-                f'<circle cx="{center_x:.2f}" cy="{center_y:.2f}" '
-                f'r="{level_radius:.2f}" fill="none" stroke="#707780" '
-                'stroke-width="1.2" stroke-dasharray="4 4"/>'
-            )
+    show_title: bool = True,
+) -> bool:
+    if max_value <= 0:
+        raise ValueError("--max-value must be greater than zero.")
 
-        label_value = level * max_value
-        label_point = polar_point(center_x, center_y, level_radius, -math.pi / 2)
-        svg.append(
-            svg_text(
-                label_point[0] - 8,
-                label_point[1] + 5,
-                f"{label_value:.1f}",
-                class_name="grid-label",
-                anchor="end",
-            )
+    chart_by_metric = {chart.metric_id: chart for chart in charts}
+    selected_charts = [
+        chart_by_metric[metric_id]
+        for metric_id in metric_ids
+        if metric_id in chart_by_metric and chart_by_metric[metric_id].graphs
+    ]
+    if len(selected_charts) != len(metric_ids):
+        return False
+
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(
+        1,
+        len(selected_charts),
+        figsize=(19.2, 6.4),
+        subplot_kw={"polar": True},
+        facecolor="white",
+    )
+    handles: list[Any] = []
+    labels: list[str] = []
+    for ax, chart in zip(axes, selected_charts, strict=True):
+        current_handles, current_labels = plot_radar_axes(
+            ax,
+            chart=chart,
+            title_prefix=title_prefix,
+            max_value=max_value,
+            show_title=show_title,
+            compact=True,
+            title_context=False,
         )
-    return svg
+        if not handles:
+            handles = current_handles
+            labels = current_labels
+
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, -0.02),
+        ncol=min(4, max(1, len(labels))),
+        frameon=True,
+        fancybox=False,
+        edgecolor="#777777",
+        facecolor="white",
+        fontsize=12,
+        prop={"weight": "normal", "size": 12},
+    )
+    fig.tight_layout(rect=(0, 0.08, 1, 1), pad=1.2, w_pad=3.0)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(
+        output_path,
+        format="png",
+        facecolor="white",
+        bbox_inches="tight",
+        dpi=300,
+    )
+    plt.close(fig)
+    return True
 
 
-def draw_axes(
-    center_x: float,
-    center_y: float,
-    radius: float,
-    angles: tuple[float, ...],
-    graphs: tuple[str, ...],
-) -> list[str]:
-    svg: list[str] = []
-    for angle, graph in zip(angles, graphs, strict=True):
-        end_x, end_y = polar_point(center_x, center_y, radius, angle)
-        svg.append(
-            f'<line x1="{center_x:.2f}" y1="{center_y:.2f}" '
-            f'x2="{end_x:.2f}" y2="{end_y:.2f}" stroke="#626a73" '
-            'stroke-width="1.15"/>'
-        )
-        label_x, label_y = polar_point(center_x, center_y, radius + 55, angle)
-        anchor = label_anchor(angle)
-        lines = split_label(graph)
-        line_height = 25
-        start_y = label_y - (len(lines) - 1) * line_height / 2
-        for index, line in enumerate(lines):
-            svg.append(
-                svg_text(
-                    label_x,
-                    start_y + index * line_height,
-                    line,
-                    class_name="axis-label",
-                    anchor=anchor,
-                )
-            )
-    return svg
-
-
-def series_points(
+def plot_radar_axes(
+    ax: Any,
     *,
     chart: ChartData,
-    series: str,
-    center_x: float,
-    center_y: float,
-    radius: float,
-    angles: tuple[float, ...],
+    title_prefix: str,
     max_value: float,
-) -> list[tuple[float, float]]:
-    points = []
-    for angle, graph in zip(angles, chart.graphs, strict=True):
-        value = chart.values.get((series, graph))
-        if value is None:
-            continue
-        normalized = max(0.0, min(value / max_value, 1.0))
-        points.append(polar_point(center_x, center_y, radius * normalized, angle))
-    return points
+    show_title: bool,
+    compact: bool = False,
+    title_context: bool = True,
+) -> tuple[list[Any], list[str]]:
+    import numpy as np
+
+    axis_count = len(chart.graphs)
+    angles = np.linspace(0, 2 * np.pi, axis_count, endpoint=False).tolist()
+    closed_angles = [*angles, angles[0]]
+    color_by_series = {
+        series: series_color(series, index) for index, series in enumerate(chart.series)
+    }
+
+    ax.set_facecolor("white")
+    ax.set_theta_offset(np.pi / 2)
+    ax.set_theta_direction(-1)
+    ax.xaxis.set_zorder(20)
+    ax.yaxis.set_zorder(20)
+
+    ax.set_ylim(0, max_value)
+    tick_values = [max_value * level for level in [0.2, 0.4, 0.6, 0.8, 1.0]]
+    ax.set_yticks(tick_values)
+    ax.set_yticklabels(
+        [f"{value:.1f}" for value in tick_values],
+        fontsize=10 if compact else 11,
+    )
+    apply_label_background(ax.get_yticklabels(), alpha=0.6, pad=1.4)
+    ax.set_rlabel_position(0)
+
+    axis_labels = ["\n".join(split_label(graph)) for graph in chart.graphs]
+    ax.set_xticks(angles)
+    ax.set_xticklabels(axis_labels, fontsize=14 if compact else 12)
+    for label in ax.get_xticklabels():
+        label.set_linespacing(1.15)
+    apply_label_background(ax.get_xticklabels(), alpha=0.6, pad=2.0)
+    ax.tick_params(axis="x", pad=10 if compact else 12)
+    ax.spines["polar"].set_visible(False)
+    ax.grid(False)
+
+    draw_polygon_grid(ax, angles, max_value=max_value)
+    for angle in angles:
+        ax.plot([angle, angle], [0, max_value], color="#777777", linewidth=0.8, zorder=1)
+
+    handles: list[Any] = []
+    labels: list[str] = []
+    for series in chart.series:
+        color = color_by_series[series]
+        values = [
+            max(0.0, min(chart.values.get((series, graph), 0.0), max_value))
+            for graph in chart.graphs
+        ]
+        closed_values = [*values, values[0]]
+        (line,) = ax.plot(
+            closed_angles,
+            closed_values,
+            color=color,
+            linewidth=1.8,
+            marker="o",
+            markersize=3,
+            label=display_series_label(series),
+            zorder=3,
+        )
+        ax.fill(closed_angles, closed_values, color=color, alpha=0.12, zorder=2)
+        handles.append(line)
+        labels.append(display_series_label(series))
+
+    title = (
+        domain_chart_title(
+            chart,
+            title_prefix=title_prefix,
+            include_context=title_context,
+        )
+        if show_title
+        else None
+    )
+    if title:
+        ax.set_title(
+            title,
+            fontsize=14 if compact else 15,
+            fontweight="bold",
+            linespacing=1.05,
+            pad=44 if compact else 48,
+        )
+    return handles, labels
 
 
-def draw_series(
+def safe_path_part(value: str) -> str:
+    path_part = re.sub(r"[^a-z0-9_.-]+", "-", value.strip().lower())
+    return path_part.strip("-") or "unknown"
+
+
+def series_color(series: str, index: int) -> str:
+    return SERIES_COLOR_OVERRIDES.get(series, COLORS[index % len(COLORS)])
+
+
+def display_series_label(label: str) -> str:
+    return {
+        "single_llm": "Single LLM",
+        "veri_cypher": "VeriCypher",
+        "veri_cypher_no_entity_check": "VeriCypher\n(no entity check)",
+    }.get(label, label)
+
+
+def domain_chart_title(
+    chart: ChartData,
     *,
-    points: list[tuple[float, float]],
-    color: str,
-    closed: bool,
-) -> list[str]:
-    svg = []
-    if len(points) >= 3 and closed:
-        svg.append(
-            svg_polyline(
-                points,
-                stroke=color,
-                stroke_width=4,
-                fill=color,
-                fill_opacity=0.13,
-                closed=True,
-            )
+    title_prefix: str,
+    include_context: bool = True,
+) -> str | None:
+    metric_labels = {
+        "executable": "Executables",
+        "execution_accuracy": "Execution Accuracy",
+        "provenance_subgraph_jaccard_similarity": "Mean PSJS",
+        "answer_exact_match_norm": "Mean Norm. Answer Exact Match",
+        "answer_cell_f1_norm": "Mean Norm. Answer Cell F1",
+        "answer_row_f1_norm": "Mean Norm. Answer Row F1",
+        "answer_set_f1_norm": "Mean Norm. Answer Set F1",
+        "llm_answer_judge": "Mean LLM Answer Judge",
+    }
+    metric_label = metric_labels.get(chart.metric_id)
+    if metric_label is None:
+        return None
+    title = metric_label if not include_context else f"{metric_label}\nacross domains"
+    if title_prefix:
+        return f"{title_prefix} {title}"
+    return title
+
+
+def draw_polygon_grid(ax: Any, angles: list[float], *, max_value: float) -> None:
+    for level in [0.2, 0.4, 0.6, 0.8, 1.0]:
+        radius = max_value * level
+        grid_angles = [*angles, angles[0]]
+        grid_values = [radius] * len(grid_angles)
+        ax.plot(
+            grid_angles,
+            grid_values,
+            color="#777777",
+            linewidth=0.8,
+            linestyle="--",
+            alpha=0.42,
+            zorder=1,
         )
-    elif len(points) >= 2:
-        svg.append(
-            svg_polyline(
-                points,
-                stroke=color,
-                stroke_width=4,
-                fill="none",
-                closed=False,
-            )
+
+
+def apply_label_background(labels: list[Any], *, alpha: float, pad: float) -> None:
+    for label in labels:
+        label.set_zorder(10)
+        label.set_bbox(
+            {
+                "facecolor": "white",
+                "edgecolor": "none",
+                "alpha": alpha,
+                "boxstyle": f"round,pad={pad / 10}",
+            }
         )
-    for x, y in points:
-        svg.append(
-            f'<circle cx="{x:.2f}" cy="{y:.2f}" r="5.5" '
-            f'fill="#ffffff" stroke="{color}" stroke-width="3"/>'
-        )
-    return svg
-
-
-def draw_legend(
-    *,
-    series: tuple[str, ...],
-    color_by_series: dict[str, str],
-    left: float,
-    top: float,
-    width: float,
-) -> list[str]:
-    svg: list[str] = []
-    column_width = 300
-    columns = max(1, min(3, int(width // column_width)))
-    row_height = 34
-    for index, label in enumerate(series):
-        row = index // columns
-        column = index % columns
-        x = left + column * column_width
-        y = top + row * row_height
-        color = color_by_series[label]
-        svg.append(
-            f'<line x1="{x:.2f}" y1="{y:.2f}" x2="{x + 48:.2f}" y2="{y:.2f}" '
-            f'stroke="{color}" stroke-width="6" stroke-linecap="round"/>'
-        )
-        svg.append(
-            f'<circle cx="{x + 24:.2f}" cy="{y:.2f}" r="5.5" '
-            f'fill="#ffffff" stroke="{color}" stroke-width="3"/>'
-        )
-        svg.append(svg_text(x + 64, y + 7, label, class_name="legend"))
-    return svg
-
-
-def polar_point(
-    center_x: float,
-    center_y: float,
-    radius: float,
-    angle: float,
-) -> tuple[float, float]:
-    return center_x + radius * math.cos(angle), center_y + radius * math.sin(angle)
-
-
-def label_anchor(angle: float) -> str:
-    x_direction = math.cos(angle)
-    if x_direction > 0.25:
-        return "start"
-    if x_direction < -0.25:
-        return "end"
-    return "middle"
+        if label.get_bbox_patch() is not None:
+            label.get_bbox_patch().set_zorder(9.5)
 
 
 def split_label(label: str) -> list[str]:
+    if label == "flight accident":
+        return ["flight", "accident"]
     parts = label.split()
     if len(parts) <= 1:
         return [label]
@@ -811,49 +870,6 @@ def split_label(label: str) -> list[str]:
         return [label]
     midpoint = math.ceil(len(parts) / 2)
     return [" ".join(parts[:midpoint]), " ".join(parts[midpoint:])]
-
-
-def svg_polyline(
-    points: list[tuple[float, float]],
-    *,
-    stroke: str,
-    stroke_width: float,
-    fill: str,
-    closed: bool,
-    dasharray: str | None = None,
-    fill_opacity: float | None = None,
-) -> str:
-    if closed:
-        point_text = " ".join(f"{x:.2f},{y:.2f}" for x, y in [*points, points[0]])
-    else:
-        point_text = " ".join(f"{x:.2f},{y:.2f}" for x, y in points)
-    attrs = [
-        f'points="{point_text}"',
-        f'stroke="{stroke}"',
-        f'stroke-width="{stroke_width}"',
-        f'fill="{fill}"',
-    ]
-    if dasharray:
-        attrs.append(f'stroke-dasharray="{dasharray}"')
-    if fill_opacity is not None:
-        attrs.append(f'fill-opacity="{fill_opacity}"')
-    return f"<polyline {' '.join(attrs)}/>"
-
-
-def svg_text(
-    x: float,
-    y: float,
-    text: str,
-    *,
-    class_name: str | None = None,
-    anchor: str | None = None,
-) -> str:
-    attrs = [f'x="{x:.2f}"', f'y="{y:.2f}"']
-    if class_name:
-        attrs.append(f'class="{class_name}"')
-    if anchor:
-        attrs.append(f'text-anchor="{anchor}"')
-    return f"<text {' '.join(attrs)}>{escape(text)}</text>"
 
 
 if __name__ == "__main__":

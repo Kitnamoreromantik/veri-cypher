@@ -85,6 +85,27 @@ class CompletionLengthThenSuccessModel:
         return "ok"
 
 
+class RebindableCompletionLengthThenSuccessModel:
+    def __init__(self, *, max_tokens=1024, calls=None):
+        self.max_tokens = max_tokens
+        self.calls = [] if calls is None else calls
+
+    def bind(self, **kwargs):
+        return RebindableCompletionLengthThenSuccessModel(
+            max_tokens=kwargs.get("max_tokens", self.max_tokens),
+            calls=self.calls,
+        )
+
+    async def ainvoke(self, payload):
+        self.calls.append({"max_tokens": self.max_tokens, "payload": payload})
+        if len(self.calls) == 1:
+            raise ValueError(
+                "LengthFinishReasonError: Could not parse response content as "
+                "the length limit was reached"
+            )
+        return "ok"
+
+
 class CompletionLengthFailingModel:
     async def ainvoke(self, payload):
         raise ValueError(
@@ -179,6 +200,24 @@ class LLMUsageTests(unittest.TestCase):
         self.assertEqual(model.payloads[0], [])
         self.assertIsInstance(model.payloads[1][0], SystemMessage)
         self.assertIn("under 350 characters", model.payloads[1][0].content)
+
+    def test_retry_helper_expands_max_tokens_after_completion_length_error(self):
+        model = RebindableCompletionLengthThenSuccessModel()
+
+        result = asyncio.run(
+            try_invoke_with_retries(
+                model,
+                [],
+                max_retries=2,
+                delay=0,
+                node_name="Query generator",
+            )
+        )
+
+        self.assertEqual(result, "ok")
+        self.assertEqual([call["max_tokens"] for call in model.calls], [1024, 2048])
+        self.assertIsInstance(model.calls[1]["payload"][0], SystemMessage)
+        self.assertIn("under 350 characters", model.calls[1]["payload"][0].content)
 
     def test_retry_helper_merges_compact_instruction_into_existing_system_message(self):
         model = CompletionLengthThenSuccessModel()

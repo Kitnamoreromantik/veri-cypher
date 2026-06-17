@@ -23,8 +23,8 @@
   "n_union_name": "$\\mathtt{n\\_union\\_name}$",
   "n_where": "$\\mathtt{n\\_where}$",
   "special_comparison": "Comparison",
-  "special_optional-match": "Optional match",
-  "special_three-node-groupby": "Three-node\n Group by",
+  "special_optional-match": "Optional\nMatch",
+  "special_three-node-groupby": "Group By",
   "special_time-sensitive": "Time-sensitive",
   "special_union": "Union"
 }

@@ -445,7 +445,106 @@ async def run_benchmark(
             resumed_from=str(resume_state.resumed_from),
         )
 
-    async def answer_example(example_n: int, example: dict[str, Any]) -> dict[str, Any]:
+    def aborted_questions_file_path() -> Path:
+        output_path = Path(output_path_with_timestamp)
+        return (
+            output_path.parent
+            / "_aborted_questions"
+            / f"ABORTED_QUESTIONS_{output_path.stem}.json"
+        )
+
+    def load_aborted_questions() -> list[dict[str, Any]]:
+        path = aborted_questions_file_path()
+        if not path.is_file():
+            return []
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        if isinstance(payload, dict):
+            records = payload.get("aborted_questions", [])
+        else:
+            records = payload
+        if not isinstance(records, list):
+            return []
+        return [record for record in records if isinstance(record, dict)]
+
+    aborted_questions = load_aborted_questions()
+
+    def write_aborted_questions(records: list[dict[str, Any]]) -> Path:
+        path = aborted_questions_file_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = path.with_suffix(f"{path.suffix}.tmp")
+        payload = {
+            "status": "HAS_ABORTED_QUESTIONS",
+            "failure_category": "infrastructure",
+            "dataset_path": input_path,
+            "graph": graph.name,
+            "workflow": graph_workflow,
+            "llm_model": llm_model,
+            "partial_results_path": output_path_with_timestamp,
+            "skipped_questions": len(records),
+            "aborted_questions": records,
+        }
+        with temp_path.open("w", encoding="utf-8") as file:
+            json.dump(payload, file, indent=4, ensure_ascii=False)
+        temp_path.replace(path)
+        return path
+
+    def skipped_question_record(
+        *,
+        error: LLMInvocationError,
+        example_n: int,
+        example: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {
+            "status": "QUESTION_SKIPPED",
+            "reason": error.failure_kind.upper(),
+            "failure_category": "infrastructure",
+            "failure_kind": error.failure_kind,
+            "is_model_answer_failure": False,
+            "message": str(error),
+            "failed_node": error.node_name,
+            "llm_attempts": error.attempts,
+            "llm_timeout_seconds": error.timeout_seconds,
+            "last_error": error.last_error,
+            "dataset_path": input_path,
+            "graph": graph.name,
+            "workflow": graph_workflow,
+            "llm_model": llm_model,
+            "question_index": example_n,
+            "question": example.get("question"),
+            "completed_questions_before_skip": len(results),
+            "partial_results_path": output_path_with_timestamp,
+        }
+
+    def skipped_result_row(
+        *,
+        example: dict[str, Any],
+        session,
+        error: LLMInvocationError,
+    ) -> dict[str, Any]:
+        return {
+            "question": example["question"],
+            "expected_answer": example["answer"],
+            "expected_code": example.get("code"),
+            "from_template": example.get("from_template"),
+            "predicted_answer": None,
+            "predicted_code": None,
+            "skipped": True,
+            "skip_reason": error.failure_kind,
+            "skip_error": str(error),
+            "failed_node": error.node_name,
+            "llm_usage": usage_snapshot(
+                session.get(USAGE_SESSION_KEY),
+                include_by_node=False,
+                include_calls=False,
+            ),
+        }
+
+    async def answer_example(
+        example_n: int, example: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any] | None]:
         session = initialize_session(
             llm_model,
             graph_workflow=graph_workflow,
@@ -475,8 +574,16 @@ async def run_benchmark(
                 run_metadata = question_run.metadata
                 # -------------------------------------------------------------------------
                 break  # success
-            except LLMInvocationError:
-                raise
+            except LLMInvocationError as error:
+                return skipped_result_row(
+                    example=example,
+                    session=session,
+                    error=error,
+                ), skipped_question_record(
+                    error=error,
+                    example_n=example_n,
+                    example=example,
+                )
             except Exception as err:
                 error_message = (
                     f"Exception occurred while answering question {example_n}: "
@@ -509,7 +616,7 @@ async def run_benchmark(
                 include_by_node=False,
                 include_calls=False,
             ),
-        }
+        }, None
 
     def write_results(rows: list[dict[str, Any]]) -> None:
         output_path = Path(output_path_with_timestamp)
@@ -523,82 +630,6 @@ async def run_benchmark(
             )
         temp_path.replace(output_path)
 
-    def write_abort_marker(
-        *,
-        error: LLMInvocationError,
-        example_n: int,
-        example: dict[str, Any],
-    ) -> Path:
-        abort_dir = Path(output_path_with_timestamp).parent / "_abort_markers"
-        abort_dir.mkdir(parents=True, exist_ok=True)
-        abort_path = abort_dir / f"ABORTED_{Path(output_path_with_timestamp).stem}.json"
-        failure_kind = error.failure_kind
-        payload = {
-            "status": "EXPERIMENT_ABORTED",
-            "reason": failure_kind.upper(),
-            "failure_category": "infrastructure",
-            "failure_kind": failure_kind,
-            "is_model_answer_failure": False,
-            "message": str(error),
-            "failed_node": error.node_name,
-            "llm_attempts": error.attempts,
-            "llm_timeout_seconds": error.timeout_seconds,
-            "last_error": error.last_error,
-            "dataset_path": input_path,
-            "graph": graph.name,
-            "workflow": graph_workflow,
-            "llm_model": llm_model,
-            "question_index": example_n,
-            "question": example.get("question"),
-            "completed_questions": len(results),
-            "partial_results_path": output_path_with_timestamp,
-        }
-        with abort_path.open("w", encoding="utf-8") as file:
-            json.dump(payload, file, indent=4, ensure_ascii=False)
-        return abort_path
-
-    def abort_experiment(
-        *,
-        error: LLMInvocationError,
-        example_n: int,
-        example: dict[str, Any],
-    ) -> None:
-        write_results(results)
-        abort_path = write_abort_marker(
-            error=error, example_n=example_n, example=example
-        )
-        failure_reason = error.failure_kind.upper()
-        message = (
-            f"EXPERIMENT_ABORTED: {failure_reason} (infrastructure failure)\n"
-            f"Failed node: {error.node_name}\n"
-            f"Question: {example_n}\n"
-            f"Completed questions saved: {len(results)}\n"
-            f"Partial results: {output_path_with_timestamp}\n"
-            f"Abort marker: {abort_path}\n"
-            f"{error}"
-        )
-        logger.error(message)
-        update_progress(
-            status="aborted",
-            phase="LLM infrastructure failure",
-            failure_category="infrastructure",
-            failure_kind=error.failure_kind,
-            is_model_answer_failure=False,
-            question_index=example_n,
-            completed_questions=len(results),
-            error=str(error),
-            abort_marker=str(abort_path),
-            partial_results_path=output_path_with_timestamp,
-        )
-        print(
-            Panel(
-                message,
-                title="EXPERIMENT ABORTED",
-                title_align="center",
-                expand=False,
-            )
-        )
-
     start_index = len(results)
     question_progress = tqdm(
         enumerate(qa_data[start_index:], start=start_index + 1),
@@ -608,29 +639,66 @@ async def run_benchmark(
         leave=False,
     )
     for example_n, example in question_progress:
-        try:
+        update_progress(
+            status="running",
+            phase="answering question",
+            question_index=example_n,
+            completed_questions=len(results),
+            total_questions=len(qa_data),
+            question=example.get("question"),
+            output_path=output_path_with_timestamp,
+        )
+        row, skipped_record = await answer_example(example_n, example)
+        results.append(row)
+        write_results(results)
+
+        if skipped_record is not None:
+            aborted_questions.append(skipped_record)
+            aborted_path = write_aborted_questions(aborted_questions)
+            failure_reason = skipped_record["reason"]
+            message = (
+                f"QUESTION_SKIPPED: {failure_reason} (infrastructure failure)\n"
+                f"Failed node: {skipped_record['failed_node']}\n"
+                f"Question: {example_n}\n"
+                f"Completed questions saved: {len(results)}\n"
+                f"Partial results: {output_path_with_timestamp}\n"
+                f"Aborted questions: {aborted_path}\n"
+                f"{skipped_record['message']}"
+            )
+            logger.error(message)
             update_progress(
                 status="running",
-                phase="answering question",
+                phase="question skipped",
                 question_index=example_n,
                 completed_questions=len(results),
                 total_questions=len(qa_data),
-                question=example.get("question"),
                 output_path=output_path_with_timestamp,
+                failure_category="infrastructure",
+                failure_kind=skipped_record["failure_kind"],
+                is_model_answer_failure=False,
+                skipped_questions=len(aborted_questions),
+                aborted_questions_path=str(aborted_path),
+                error=skipped_record["message"],
             )
-            results.append(await answer_example(example_n, example))
-            write_results(results)
-            update_progress(
-                status="running",
-                phase="question complete",
-                question_index=example_n,
-                completed_questions=len(results),
-                total_questions=len(qa_data),
-                output_path=output_path_with_timestamp,
+            print(
+                Panel(
+                    message,
+                    title="QUESTION SKIPPED",
+                    title_align="center",
+                    expand=False,
+                )
             )
-        except LLMInvocationError as error:
-            abort_experiment(error=error, example_n=example_n, example=example)
-            raise
+            continue
+
+        update_progress(
+            status="running",
+            phase="question complete",
+            question_index=example_n,
+            completed_questions=len(results),
+            total_questions=len(qa_data),
+            output_path=output_path_with_timestamp,
+            skipped_questions=len(aborted_questions),
+        )
 
 
 async def run_benchmark_case(case: ExperimentCase, *, resume: bool = False) -> None:

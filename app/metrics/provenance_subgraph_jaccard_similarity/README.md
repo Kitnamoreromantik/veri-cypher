@@ -36,6 +36,12 @@ Memgraph and Docker must be available. The runner starts Memgraph if needed and 
 The Memgraph adaptation uses `id(node)` as the node identifier. This is stable within one loaded graph while the metric is running. If graph import order
 changes between runs, raw node ids may differ, but each target/predicted pair is still compared against the same loaded graph.
 
+While one graph is loaded, the runner caches gold/target provenance node sets by
+`expected_code`. This avoids recomputing the same target provenance for every
+LLM/workflow result file on that graph. Cached target execution failures are
+also reused, so a repeated slow gold timeout is paid once per graph load rather
+than once per result file.
+
 ## 3. Run
 
 From the repository root:

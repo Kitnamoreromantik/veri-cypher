@@ -2,7 +2,7 @@
 
 This module creates Matplotlib radar/spider charts using polar coordinates.
 It reads metric result files from the output root configured in YAML, restores
-per-example ``from_template`` metadata, and writes one SVG plus one JSON data
+per-example ``from_template`` metadata, and writes one PNG plus one JSON data
 file per metric/chart type.
 
 Examples:
@@ -44,23 +44,39 @@ DEFAULT_ORIGINAL_TEST_PATH = (
 
 KNOWN_METRIC_SUFFIXES = (
     "_answer_denotation",
+    "_answer_set_f1",
     "_executable",
     "_execution_accuracy",
     "_provenance_subgraph_jaccard_similarity",
+    "_llm_answer_judge",
 )
 AXIS_LABEL_MAP_FILENAME = "axis_label_map.json"
 METHOD_LABEL_MAP_FILENAME = "method_label_map.json"
 DEFAULT_AXIS_LABEL_MAP_PATH = Path(__file__).with_name("default_axis_label_map.json")
 
 COLORS = (
-    "#8e5bb5",
-    "#3aa889",
-    "#2f7fa8",
-    "#d9732e",
-    "#c84e62",
-    "#6f8f3a",
-    "#b65a9b",
-    "#4c6fb3",
+    "#4C78A8",
+    "#D65F5F",
+    "#B07AA1",
+    "#F28E2B",
+    "#59A14F",
+    "#8CD17D",
+    "#9C755F",
+    "#79706E",
+)
+
+METHOD_COLOR_OVERRIDES = {
+    "veri_cypher": "#D65F5F",
+    "veri_cypher_no_entity_check": "#B07AA1",
+}
+
+COMBINED_LLM_PATTERN_CHARTS = (
+    ("answer_set_f1_norm", "basic_match_patterns"),
+    ("provenance_subgraph_jaccard_similarity", "basic_match_patterns"),
+    ("executable", "basic_match_patterns"),
+    ("answer_set_f1_norm", "special_match_patterns"),
+    ("provenance_subgraph_jaccard_similarity", "special_match_patterns"),
+    ("executable", "special_match_patterns"),
 )
 
 
@@ -91,6 +107,8 @@ class RowObservation:
     metric_id: str
     metric_title: str
     method: str
+    llm: str
+    workflow: str
     chart_id: str
     axis: str
     value: float
@@ -165,6 +183,18 @@ METRIC_SPECS = (
         row_field="answer_row_f1_norm",
         title="Answer Row F1",
     ),
+    MetricSpec(
+        source_metric="answer_set_f1",
+        metric_id="answer_set_f1_norm",
+        row_field="answer_set_f1_norm",
+        title="Answer Set F1",
+    ),
+    MetricSpec(
+        source_metric="llm_answer_judge",
+        metric_id="llm_answer_judge",
+        row_field="llm_judge_score",
+        title="LLM Answer Judge",
+    ),
 )
 
 CHART_SPECS = (
@@ -220,23 +250,50 @@ def main() -> None:
     axis_label_map = ensure_axis_label_map(output_dir, axis_values)
     method_label_map = ensure_method_label_map(output_dir, charts)
 
-    written: list[Path] = []
-    for chart in charts:
-        metric_dir = output_dir / chart.metric_id
-        metric_dir.mkdir(parents=True, exist_ok=True)
-        data_path = metric_dir / f"{chart.metric_id}_{chart.chart_id}.json"
-        svg_path = metric_dir / f"{chart.metric_id}_{chart.chart_id}.svg"
-        data_path.write_text(
-            json.dumps(chart_to_json(chart), indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
+    written: list[Path] = write_chart_outputs(
+        charts=charts,
+        output_dir=output_dir,
+        axis_label_map=axis_label_map,
+        method_label_map=method_label_map,
+    )
+
+    if args.series_key != "workflow":
+        workflow_observations = collect_observations(
+            metric_paths=metric_paths,
+            config=config,
+            original_examples=original_examples,
+            selected_metric_ids=set(args.metric or ()),
+            series_key="workflow",
         )
-        plot_radar_chart(
-            chart_from_json(load_json_object(data_path)),
-            svg_path,
+    else:
+        workflow_observations = observations
+
+    for llm, llm_observations in sorted(
+        group_observations_by_llm(workflow_observations).items(),
+        key=lambda item: natural_sort_key(item[0]),
+    ):
+        llm_charts = aggregate_chart_data(llm_observations, axis_values)
+        if not llm_charts:
+            continue
+        llm_output_dir = output_dir / "llm" / safe_path_part(llm)
+        llm_method_label_map = ensure_method_label_map(llm_output_dir, llm_charts)
+        written.extend(
+            write_chart_outputs(
+                charts=llm_charts,
+                output_dir=llm_output_dir,
+                axis_label_map=axis_label_map,
+                method_label_map=llm_method_label_map,
+            )
+        )
+        combined_path = llm_output_dir / "pattern_core_metrics.png"
+        if write_combined_pattern_png(
+            charts=llm_charts,
+            chart_keys=COMBINED_LLM_PATTERN_CHARTS,
+            output_path=combined_path,
             axis_label_map=axis_label_map,
-            method_label_map=method_label_map,
-        )
-        written.extend([data_path, svg_path])
+            method_label_map=llm_method_label_map,
+        ):
+            written.append(combined_path)
 
     for path in written:
         print(f"Wrote: {path}")
@@ -344,10 +401,7 @@ def ensure_axis_label_map_for_axes(
     defaults = load_default_axis_label_map()
     for axis in axes:
         defaults.setdefault(axis, display_axis_label(axis))
-    generated_fallbacks = {
-        axis: display_axis_label(axis)
-        for axis in defaults
-    }
+    generated_fallbacks = {axis: display_axis_label(axis) for axis in defaults}
     return ensure_label_map(
         output_dir / AXIS_LABEL_MAP_FILENAME,
         defaults,
@@ -359,11 +413,7 @@ def ensure_method_label_map(
     output_dir: Path,
     charts: list[RadarChartData],
 ) -> dict[str, str]:
-    defaults = {
-        method: method
-        for chart in charts
-        for method in chart.methods
-    }
+    defaults = {method: method for chart in charts for method in chart.methods}
     return ensure_label_map(output_dir / METHOD_LABEL_MAP_FILENAME, defaults)
 
 
@@ -377,7 +427,9 @@ def ensure_label_map(
     updated = dict(current)
     changed = False
     replace_if_current = replace_if_current or {}
-    for key, value in sorted(defaults.items(), key=lambda item: natural_sort_key(item[0])):
+    for key, value in sorted(
+        defaults.items(), key=lambda item: natural_sort_key(item[0])
+    ):
         if key not in updated:
             updated[key] = value
             changed = True
@@ -391,6 +443,47 @@ def ensure_label_map(
             encoding="utf-8",
         )
     return updated
+
+
+def write_chart_outputs(
+    *,
+    charts: list[RadarChartData],
+    output_dir: Path,
+    axis_label_map: dict[str, str],
+    method_label_map: dict[str, str],
+) -> list[Path]:
+    written: list[Path] = []
+    for chart in charts:
+        metric_dir = output_dir / chart.metric_id
+        metric_dir.mkdir(parents=True, exist_ok=True)
+        data_path = metric_dir / f"{chart.metric_id}_{chart.chart_id}.json"
+        png_path = metric_dir / f"{chart.metric_id}_{chart.chart_id}.png"
+        data_path.write_text(
+            json.dumps(chart_to_json(chart), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        plot_radar_chart(
+            chart_from_json(load_json_object(data_path)),
+            png_path,
+            axis_label_map=axis_label_map,
+            method_label_map=method_label_map,
+        )
+        written.extend([data_path, png_path])
+    return written
+
+
+def group_observations_by_llm(
+    observations: list[RowObservation],
+) -> dict[str, list[RowObservation]]:
+    grouped: dict[str, list[RowObservation]] = defaultdict(list)
+    for observation in observations:
+        grouped[observation.llm or "unknown-model"].append(observation)
+    return grouped
+
+
+def safe_path_part(value: str) -> str:
+    path_part = re.sub(r"[^a-z0-9_.-]+", "-", value.strip().lower())
+    return path_part.strip("-") or "unknown"
 
 
 def load_label_map(path: Path) -> dict[str, str]:
@@ -469,19 +562,18 @@ def replot_output_path(
     out_dir: Path | None,
 ) -> Path:
     if out_dir is None:
-        return json_path.with_suffix(".svg")
+        return json_path.with_suffix(".png")
     output_dir = resolve_repo_path(out_dir) / chart.metric_id
-    return output_dir / f"{json_path.stem}.svg"
+    return output_dir / f"{json_path.stem}.png"
 
 
 def mapping_dir_for_json(json_path: Path, out_dir: Path | None) -> Path:
     if out_dir is not None:
         return resolve_repo_path(out_dir)
     for candidate in (json_path.parent, *json_path.parents):
-        if (
-            (candidate / AXIS_LABEL_MAP_FILENAME).exists()
-            or (candidate / METHOD_LABEL_MAP_FILENAME).exists()
-        ):
+        if (candidate / AXIS_LABEL_MAP_FILENAME).exists() or (
+            candidate / METHOD_LABEL_MAP_FILENAME
+        ).exists():
             return candidate
     return json_path.parent
 
@@ -568,6 +660,8 @@ def collect_observations(
             payload=payload,
             cache=source_cache,
         )
+        workflow = str(payload.get("workflow") or "unknown-workflow")
+        llm = short_model_name(str(payload.get("llm_model") or "unknown-model"))
         method = method_name(payload, metric_path, series_key)
 
         for row_position, row in enumerate(rows):
@@ -594,6 +688,8 @@ def collect_observations(
                         metric_path=metric_path,
                         spec=spec,
                         method=method,
+                        llm=llm,
+                        workflow=workflow,
                         template=template,
                         value=max(0.0, min(1.0, value)),
                         example_index=example_index,
@@ -684,6 +780,8 @@ def observations_for_template(
     metric_path: Path,
     spec: MetricSpec,
     method: str,
+    llm: str,
+    workflow: str,
     template: TemplateMetadata,
     value: float,
     example_index: int,
@@ -693,6 +791,8 @@ def observations_for_template(
             metric_id=spec.metric_id,
             metric_title=spec.title,
             method=method,
+            llm=llm,
+            workflow=workflow,
             chart_id="return_templates",
             axis=template.return_pattern_id,
             value=value,
@@ -706,6 +806,8 @@ def observations_for_template(
                 metric_id=spec.metric_id,
                 metric_title=spec.title,
                 method=method,
+                llm=llm,
+                workflow=workflow,
                 chart_id="basic_match_patterns",
                 axis=template.match_category,
                 value=value,
@@ -719,6 +821,8 @@ def observations_for_template(
                 metric_id=spec.metric_id,
                 metric_title=spec.title,
                 method=method,
+                llm=llm,
+                workflow=workflow,
                 chart_id="special_match_patterns",
                 axis=template.match_category,
                 value=value,
@@ -829,8 +933,7 @@ def plot_radar_chart(
     axis_label_map = axis_label_map or {}
     method_label_map = method_label_map or {}
     axis_labels = [
-        axis_label_map.get(axis, display_axis_label(axis))
-        for axis in chart.axes
+        axis_label_map.get(axis, display_axis_label(axis)) for axis in chart.axes
     ]
     axis_font_size = axis_label_font_size(axis_labels)
 
@@ -839,7 +942,7 @@ def plot_radar_chart(
     for label in ax.get_xticklabels():
         label.set_linespacing(1.15)
     apply_label_background(ax.get_xticklabels(), alpha=0.6, pad=2.0)
-    ax.tick_params(axis="x", pad=16 if axis_font_size <= 9 else 12)
+    ax.tick_params(axis="x", pad=16 if axis_font_size <= 10 else 12)
     ax.spines["polar"].set_visible(False)
     ax.grid(False)
 
@@ -850,31 +953,259 @@ def plot_radar_chart(
     for index, method in enumerate(chart.methods):
         values = list(chart.values[method])
         closed_values = [*values, values[0]]
-        color = COLORS[index % len(COLORS)]
+        color = method_color(method, index)
         ax.plot(
             closed_angles,
             closed_values,
             color=color,
-            linewidth=2.7,
+            linewidth=1.8,
             marker="o",
-            markersize=4,
-            label=method_label_map.get(method, method),
+            markersize=3,
+            label=display_method_label(method_label_map.get(method, method)),
             zorder=3,
         )
         ax.fill(closed_angles, closed_values, color=color, alpha=0.12, zorder=2)
 
-    ax.set_title(chart.chart_title, fontsize=16, fontweight="bold", pad=16)
+    title = radar_chart_title(chart)
+    if title:
+        ax.set_title(title, fontsize=15, fontweight="bold", linespacing=1.05, pad=48)
+
     ax.legend(
         loc="lower center",
         bbox_to_anchor=(0.5, -0.20),
         ncol=min(4, max(1, len(chart.methods))),
         frameon=False,
         fontsize=12,
+        prop={"weight": "normal", "size": 12},
     )
     fig.tight_layout(pad=1.2)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, format="svg", facecolor="white", bbox_inches="tight")
+    fig.savefig(
+        output_path,
+        format="png",
+        facecolor="white",
+        bbox_inches="tight",
+        dpi=300,
+    )
     plt.close(fig)
+
+
+def write_combined_pattern_png(
+    *,
+    charts: list[RadarChartData],
+    chart_keys: tuple[tuple[str, str], ...],
+    output_path: Path,
+    axis_label_map: dict[str, str],
+    method_label_map: dict[str, str],
+) -> bool:
+    chart_by_key = {(chart.metric_id, chart.chart_id): chart for chart in charts}
+    selected_charts = [
+        chart_by_key[key]
+        for key in chart_keys
+        if key in chart_by_key and chart_by_key[key].axes
+    ]
+    if len(selected_charts) != len(chart_keys):
+        return False
+
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(
+        2,
+        3,
+        figsize=(13.0, 10.1),
+        subplot_kw={"polar": True},
+        facecolor="white",
+    )
+    handles: list[Any] = []
+    labels: list[str] = []
+    for ax, chart in zip(axes.flat, selected_charts, strict=True):
+        current_handles, current_labels = plot_radar_axes(
+            ax,
+            chart=chart,
+            axis_label_map=axis_label_map,
+            method_label_map=method_label_map,
+            compact=True,
+        )
+        if not handles:
+            handles = current_handles
+            labels = current_labels
+
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, -0.01),
+        ncol=min(4, max(1, len(labels))),
+        frameon=True,
+        fancybox=False,
+        edgecolor="#777777",
+        facecolor="white",
+        fontsize=12,
+        prop={"weight": "normal", "size": 12},
+    )
+    fig.subplots_adjust(
+        left=0.02,
+        right=0.98,
+        bottom=0.13,
+        top=0.82,
+        wspace=-0.10,
+        hspace=0.98,
+    )
+    add_combined_pattern_row_titles(fig, axes)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(
+        output_path,
+        format="png",
+        facecolor="white",
+        bbox_inches="tight",
+        dpi=300,
+    )
+    plt.close(fig)
+    return True
+
+
+def add_combined_pattern_row_titles(fig: Any, axes: Any) -> None:
+    row_titles = ("Basic MATCH patterns", "Special MATCH patterns")
+    row_title_offsets = (0.115, 0.115)
+    for row_index, row_title in enumerate(row_titles):
+        row_axes = axes[row_index, :]
+        positions = [ax.get_position() for ax in row_axes]
+        left = min(position.x0 for position in positions)
+        right = max(position.x1 for position in positions)
+        top = max(position.y1 for position in positions)
+        fig.text(
+            (left + right) / 2,
+            top + row_title_offsets[row_index],
+            row_title,
+            ha="center",
+            va="bottom",
+            fontsize=15,
+            fontweight="bold",
+        )
+
+
+def plot_radar_axes(
+    ax: Any,
+    *,
+    chart: RadarChartData,
+    axis_label_map: dict[str, str],
+    method_label_map: dict[str, str],
+    compact: bool,
+) -> tuple[list[Any], list[str]]:
+    import numpy as np
+
+    axis_count = len(chart.axes)
+    angles = np.linspace(0, 2 * np.pi, axis_count, endpoint=False).tolist()
+    closed_angles = [*angles, angles[0]]
+
+    ax.set_facecolor("white")
+    ax.set_theta_offset(np.pi / 2)
+    ax.set_theta_direction(-1)
+    ax.xaxis.set_zorder(20)
+    ax.yaxis.set_zorder(20)
+
+    ax.set_ylim(0, 1)
+    ax.set_yticks([0.2, 0.4, 0.6, 0.8, 1.0])
+    ax.set_yticklabels(["0.2", "0.4", "0.6", "0.8", "1.0"], fontsize=10)
+    apply_label_background(ax.get_yticklabels(), alpha=0.6, pad=1.4)
+    ax.set_rlabel_position(0)
+
+    axis_labels = [
+        compact_axis_label(axis, axis_label_map.get(axis, display_axis_label(axis)))
+        if compact
+        else axis_label_map.get(axis, display_axis_label(axis))
+        for axis in chart.axes
+    ]
+    axis_label_overrides = compact_axis_label_overrides(chart.axes, axis_labels)
+    axis_font_size = 11 if compact else axis_label_font_size(axis_labels)
+    ax.set_xticks(angles)
+    ax.set_xticklabels(axis_labels, fontsize=axis_font_size)
+    x_tick_labels = ax.get_xticklabels()
+    for label in x_tick_labels:
+        label.set_linespacing(1.15)
+    if compact:
+        x_tick_labels.extend(
+            add_compact_axis_label_overrides(ax, x_tick_labels, axis_label_overrides)
+        )
+    apply_label_background(x_tick_labels, alpha=0.6, pad=2.0)
+    ax.tick_params(axis="x", pad=14 if compact else 12)
+    ax.spines["polar"].set_visible(False)
+    ax.grid(False)
+
+    draw_polygon_grid(ax, angles)
+    for angle in angles:
+        ax.plot([angle, angle], [0, 1], color="#777777", linewidth=0.8, zorder=1)
+
+    handles: list[Any] = []
+    labels: list[str] = []
+    for index, method in enumerate(chart.methods):
+        values = list(chart.values[method])
+        closed_values = [*values, values[0]]
+        color = method_color(method, index)
+        label = display_method_label(method_label_map.get(method, method))
+        (line,) = ax.plot(
+            closed_angles,
+            closed_values,
+            color=color,
+            linewidth=1.8,
+            marker="o",
+            markersize=3,
+            label=label,
+            zorder=3,
+        )
+        ax.fill(closed_angles, closed_values, color=color, alpha=0.12, zorder=2)
+        handles.append(line)
+        labels.append(label)
+
+    title = radar_chart_title(chart)
+    if title:
+        ax.set_title(
+            compact_radar_chart_title(chart) if compact else title,
+            fontsize=14 if compact else 15,
+            fontweight="bold",
+            linespacing=1.05,
+            pad=24 if compact else 48,
+        )
+    return handles, labels
+
+
+def compact_axis_label(axis: str, label: str) -> str:
+    if axis == "basic_(n)=(m0)":
+        return "$\\mathtt{(n)=(m0)}$"
+    return label
+
+
+def compact_axis_label_overrides(
+    axes: tuple[str, ...], labels: list[str]
+) -> dict[int, str]:
+    overrides: dict[int, str] = {}
+    for index, axis in enumerate(axes):
+        if axis == "basic_(n)=(m0)":
+            overrides[index] = labels[index]
+            labels[index] = ""
+    return overrides
+
+
+def add_compact_axis_label_overrides(
+    ax: Any, labels: list[Any], label_overrides: dict[int, str]
+) -> list[Any]:
+    override_labels: list[Any] = []
+    for index, label_text in label_overrides.items():
+        label = labels[index]
+        theta, radius = label.get_position()
+        override_labels.append(
+            ax.text(
+                theta + 0.28,
+                radius + 1.13,
+                label_text,
+                fontsize=label.get_fontsize(),
+                ha="center",
+                va="center",
+                linespacing=1.15,
+                clip_on=False,
+            )
+        )
+    return override_labels
 
 
 def draw_polygon_grid(ax: Any, angles: list[float]) -> None:
@@ -887,6 +1218,7 @@ def draw_polygon_grid(ax: Any, angles: list[float]) -> None:
             color="#777777",
             linewidth=0.8,
             linestyle="--",
+            alpha=0.42,
             zorder=1,
         )
 
@@ -904,6 +1236,45 @@ def apply_label_background(labels: list[Any], *, alpha: float, pad: float) -> No
         )
         if label.get_bbox_patch() is not None:
             label.get_bbox_patch().set_zorder(9.5)
+
+
+def display_method_label(label: str) -> str:
+    return {
+        "single_llm": "Single LLM",
+        "veri_cypher": "VeriCypher",
+        "veri_cypher_no_entity_check": "VeriCypher\n(no entity check)",
+    }.get(label, label)
+
+
+def method_color(method: str, index: int) -> str:
+    return METHOD_COLOR_OVERRIDES.get(method, COLORS[index % len(COLORS)])
+
+
+def radar_chart_title(chart: RadarChartData) -> str | None:
+    metric_labels = {
+        "provenance_subgraph_jaccard_similarity": "Mean PSJS",
+        "executable": "Executables",
+        "answer_set_f1_norm": "Mean Norm. Answer Set F1",
+    }
+    chart_labels = {
+        "basic_match_patterns": "across basic MATCH patterns",
+        "special_match_patterns": "across special MATCH patterns",
+        "return_templates": "across RETURN templates",
+    }
+    metric_label = metric_labels.get(chart.metric_id)
+    chart_label = chart_labels.get(chart.chart_id)
+    if metric_label is None or chart_label is None:
+        return None
+    return f"{metric_label}\n{chart_label}"
+
+
+def compact_radar_chart_title(chart: RadarChartData) -> str:
+    metric_labels = {
+        "provenance_subgraph_jaccard_similarity": "Mean PSJS",
+        "answer_set_f1_norm": "Mean Norm. Answer Set F1",
+        "executable": "Executables",
+    }
+    return metric_labels.get(chart.metric_id, chart.metric_title)
 
 
 def chart_to_json(chart: RadarChartData) -> dict[str, Any]:
@@ -944,8 +1315,12 @@ def chart_from_json(payload: dict[str, Any]) -> RadarChartData:
     values: dict[str, tuple[float, ...]] = {}
     counts: dict[str, tuple[int, ...]] = {}
     for method in methods:
-        values[method] = numeric_tuple(raw_values.get(method), len(axes), "values", method)
-        counts[method] = integer_tuple(raw_counts.get(method), len(axes), "counts", method)
+        values[method] = numeric_tuple(
+            raw_values.get(method), len(axes), "values", method
+        )
+        counts[method] = integer_tuple(
+            raw_counts.get(method), len(axes), "counts", method
+        )
 
     source_files_raw = payload.get("source_files", [])
     source_files = (
@@ -999,7 +1374,9 @@ def numeric_tuple(
     for item in value:
         parsed = as_float(item)
         if parsed is None:
-            raise ValueError(f"Chart JSON {field_name}.{method} contains non-numeric value")
+            raise ValueError(
+                f"Chart JSON {field_name}.{method} contains non-numeric value"
+            )
         result.append(max(0.0, min(1.0, parsed)))
     return tuple(result)
 
@@ -1048,8 +1425,8 @@ def display_axis_label(axis: str) -> str:
     label = axis
     for prefix in ("basic_", "special_"):
         label = label.removeprefix(prefix)
-    label = label.replace("optional-match", "Optional Match")
-    label = label.replace("three-node-groupby", "Three Node\nGroup By")
+    label = label.replace("optional-match", "Optional\nMatch")
+    label = label.replace("three-node-groupby", "Group By")
     label = label.replace("time-sensitive", "Time-sensitive")
     label = label.replace("_", "\n")
     return label
@@ -1059,16 +1436,14 @@ def axis_label_font_size(labels: list[str]) -> int:
     if not labels:
         return 12
     max_line_length = max(
-        len(line)
-        for label in labels
-        for line in label.splitlines() or [label]
+        len(line) for label in labels for line in label.splitlines() or [label]
     )
     if max_line_length >= 39:
-        return 8
-    if max_line_length >= 30:
-        return 9
-    if max_line_length >= 22:
         return 10
+    if max_line_length >= 30:
+        return 10
+    if max_line_length >= 22:
+        return 11
     return 12
 
 
@@ -1106,8 +1481,10 @@ class OriginalExampleIndex:
             question = example.get("question") or example.get("nl_question")
             if isinstance(question, str):
                 self.by_question[normalize_text(question)] = example
-            code = example.get("expected_code") or example.get("code") or example.get(
-                "gold_cypher"
+            code = (
+                example.get("expected_code")
+                or example.get("code")
+                or example.get("gold_cypher")
             )
             if isinstance(code, str):
                 self.by_code[normalize_text(code)] = example

@@ -127,7 +127,4 @@ def print_summary(summary: list[dict[str, Any]]) -> None:
         )
         for row in rows:
             if row["count"]:
-                print(
-                    f"  {row['label']}: {row['count']} "
-                    f"({row['percent_of_incorrect']:.1f}%)"
-                )
+                print(f"  {row['label']}: {row['count']}")

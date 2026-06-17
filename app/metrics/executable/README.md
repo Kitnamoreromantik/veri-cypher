@@ -37,12 +37,19 @@ Useful options:
 --dataset company
 --llm openrouter:qwen/qwen3-coder-next
 --workflow single_llm
+--from-saved-answers
 --dry-run
 --force
 ```
 
 `--dry-run` prints matching experiment result files without starting Memgraph.
 `--force` recalculates metric files that already exist.
+
+`--from-saved-answers` infers executability from the saved `predicted_answer`
+field instead of executing `predicted_code`. This mode does not start Memgraph.
+It returns `1.0` when `predicted_answer` is present and is not a saved executor
+error payload, and `0.0` when the prediction is missing or contains an executor
+error such as `[{"error": "Memgraph returned the exception: ..."}]`.
 
 ## 4. Input format
 
@@ -59,11 +66,13 @@ Each input file must be a JSON list. Each item should contain:
 {
   "question": "Natural language question",
   "expected_code": "MATCH ... RETURN ...",
-  "predicted_code": "MATCH ... RETURN ..."
+  "predicted_code": "MATCH ... RETURN ...",
+  "predicted_answer": [{"column": "value"}]
 }
 ```
 
 `expected_code` is copied into the metric output for traceability, but it is not used by this metric.
+`predicted_answer` is used only when `--from-saved-answers` is passed.
 
 ## Output Format
 

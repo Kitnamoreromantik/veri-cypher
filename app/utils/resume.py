@@ -13,6 +13,7 @@ KNOWN_RESULT_SIDECAR_SUFFIXES = (
     "_executable",
     "_provenance_subgraph_jaccard_similarity",
     "_answer_denotation",
+    "_answer_set_f1",
 )
 
 

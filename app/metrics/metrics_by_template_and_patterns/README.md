@@ -2,7 +2,7 @@
 
 Build Matplotlib radar/spider charts for saved metric outputs, grouped by CypherBench template metadata.
 
-The script writes one `.svg` chart and one editable `.json` data file for each:
+The script writes one `.png` chart and one editable `.json` data file for each:
 
 - `[metric] across basic MATCH patterns`
 - `[metric] across special MATCH patterns`
@@ -82,4 +82,4 @@ uv run python app/metrics/metrics_by_template_and_patterns/run.py \
 
 For example, change `"metric_title": "EX"` or values in a chart JSON, change an
 axis label in `axis_label_map.json`, then rerun `--from-json` to regenerate the
-corresponding SVGs.
+corresponding PNGs.

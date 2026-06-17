@@ -44,12 +44,19 @@ Useful options:
 --dataset company
 --llm openrouter:qwen/qwen3-coder-next
 --workflow single_llm
+--from-saved-answers
 --dry-run
 --force
 ```
 
 `--dry-run` prints matching experiment result files without starting Memgraph.
 `--force` recalculates metric files that already exist.
+
+`--from-saved-answers` computes an execution-accuracy-shaped exact-match score
+from the saved `expected_answer` and `predicted_answer` fields instead of
+executing Cypher. This mode does not start Memgraph. It still copies
+`expected_code` and `predicted_code` into the output, and uses `expected_code`
+to preserve `ORDER BY` row-order semantics during answer normalization.
 
 ## 4. Input format
 
@@ -72,7 +79,7 @@ Each input file must be a JSON list. Each item should contain:
 ```
 
 Other fields, such as `expected_answer` and `predicted_answer`, are ignored by
-this metric.
+this metric unless `--from-saved-answers` is used.
 
 ## Output Format
 

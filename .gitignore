@@ -8,6 +8,38 @@ docs/api/
 .DS_Store
 .ruff_cache/
 
+# Local AI/agent assistant artifacts.
+.agents/
+.aider*
+.claude/
+.codex/
+.continue/
+.cursor/
+.cody/
+.gemini/
+.gigacode
+.gigacode/
+.kilocode/
+.llm/
+.openhands/
+.qwen/
+.roo/
+.windsurf/
+
+# Keep paper sources and build artifacts out of the repository.
+paper/
+
+# LaTeX build artifacts can contain absolute local paths.
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.pdf
+*.synctex.gz
+
 # Local smoke-test configs are intentionally not part of the reproducible paper path.
 configs/experiments/cypherbench_sweep_minimal_test.yaml
 

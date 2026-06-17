@@ -8,7 +8,7 @@ from app.metrics.plot_results import (
     discover_metric_paths,
     load_observations,
     write_comparison_plot_tree,
-    write_radar_svg,
+    write_radar_png,
 )
 
 
@@ -101,9 +101,36 @@ class MetricsPlotResultsTests(unittest.TestCase):
             ],
         )
 
-    def test_svg_legend_has_no_rectangle_frame(self):
+    def test_answer_set_f1_is_loaded_as_own_metric_chart(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            output_path = Path(temp_dir) / "plot.svg"
+            root = Path(temp_dir)
+            path = root / "company" / "run_answer_set_f1.json"
+            self.write_metric(
+                path,
+                {
+                    "metric": "answer_set_f1",
+                    "graph": "company",
+                    "llm_model": "openrouter:test/model-a",
+                    "num_examples": 10,
+                    "mean_answer_set_f1_norm": 0.9,
+                    "results": [],
+                },
+            )
+
+            observations = load_observations(
+                discover_metric_paths([str(root)]),
+                series_key="llm",
+                selected_metric_ids=set(),
+            )
+            charts = aggregate_observations(observations)
+
+        self.assertEqual([chart.metric_id for chart in charts], ["answer_set_f1_norm"])
+        self.assertEqual(charts[0].title, "Answer Set F1")
+        self.assertEqual(charts[0].values[("model-a", "company")], 0.9)
+
+    def test_radar_writer_outputs_png(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_path = Path(temp_dir) / "plot.png"
             chart = aggregate_observations(
                 [
                     self.observation(
@@ -121,17 +148,16 @@ class MetricsPlotResultsTests(unittest.TestCase):
                 ]
             )[0]
 
-            write_radar_svg(
+            write_radar_png(
                 chart=chart,
                 output_path=output_path,
                 title_prefix="",
                 max_value=1.0,
             )
-            svg = output_path.read_text(encoding="utf-8")
 
-        self.assertIn("Execution Accuracy by Graph", svg)
-        self.assertEqual(svg.count("<rect"), 1)
-        self.assertIn('fill="#ffffff"', svg)
+            png_header = output_path.read_bytes()[:8]
+
+        self.assertEqual(png_header, b"\x89PNG\r\n\x1a\n")
 
     def test_default_comparison_tree_writes_llm_and_workflow_sets(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -182,22 +208,20 @@ class MetricsPlotResultsTests(unittest.TestCase):
                 max_value=1.0,
             )
 
-            by_llm = out_dir / "llm" / "model-a" / "execution_accuracy_by_graph.svg"
+            by_llm = out_dir / "llm" / "model-a" / "execution_accuracy_by_graph.png"
             by_workflow = (
-                out_dir / "workflow" / "single_llm" / "execution_accuracy_by_graph.svg"
+                out_dir / "workflow" / "single_llm" / "execution_accuracy_by_graph.png"
             )
             self.assertIn(by_llm, written)
             self.assertIn(by_workflow, written)
             self.assertTrue(by_llm.is_file())
             self.assertTrue(by_workflow.is_file())
-            self.assertIn("single_llm", by_llm.read_text(encoding="utf-8"))
-            self.assertIn("veri_cypher", by_llm.read_text(encoding="utf-8"))
-            self.assertIn("model-a", by_workflow.read_text(encoding="utf-8"))
-            self.assertIn("model-b", by_workflow.read_text(encoding="utf-8"))
+            self.assertEqual(by_llm.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(by_workflow.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
 
-    def test_two_graph_radar_axes_do_not_overlap_title(self):
+    def test_two_graph_radar_outputs_png(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            output_path = Path(temp_dir) / "plot.svg"
+            output_path = Path(temp_dir) / "plot.png"
             chart = aggregate_observations(
                 [
                     self.observation(
@@ -217,26 +241,16 @@ class MetricsPlotResultsTests(unittest.TestCase):
                 ]
             )[0]
 
-            write_radar_svg(
+            write_radar_png(
                 chart=chart,
                 output_path=output_path,
                 title_prefix="",
                 max_value=1.0,
             )
-            svg = output_path.read_text(encoding="utf-8")
 
-        self.assertIn(">Answer Row F1 by Graph</text>", svg)
-        self.assertNotIn('y="55.00" class="axis-label"', svg)
-        self.assertIn(
-            '<text x="490.00" y="95.00" class="axis-label" '
-            'text-anchor="middle">Company</text>',
-            svg,
-        )
-        self.assertIn(
-            '<text x="490.00" y="645.00" class="axis-label" '
-            'text-anchor="middle">Flight Accident</text>',
-            svg,
-        )
+            png_header = output_path.read_bytes()[:8]
+
+        self.assertEqual(png_header, b"\x89PNG\r\n\x1a\n")
 
     @staticmethod
     def write_metric(path: Path, payload: dict) -> None:

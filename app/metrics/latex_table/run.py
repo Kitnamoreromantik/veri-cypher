@@ -33,9 +33,11 @@ from experiment_config import DEFAULT_CONFIG_PATH, load_experiment_config  # noq
 
 KNOWN_METRIC_SUFFIXES = (
     "_answer_denotation",
+    "_answer_set_f1",
     "_executable",
     "_execution_accuracy",
     "_provenance_subgraph_jaccard_similarity",
+    "_llm_answer_judge",
 )
 
 DEFAULT_CAPTION = "CypherBench metric summary. Values are percentages."
@@ -46,7 +48,7 @@ MISSING_VALUE = "--"
 WORKFLOW_LABELS = {
     "single_llm": "Single",
     "veri_cypher": "VeriCypher",
-    "veri_cypher_no_entity_check": "VeriCypher, \n no entity check",
+    "veri_cypher_no_entity_check": "VeriCypher\n(no entity check)",
     "baseline_1": "Baseline 1",
     "baseline_2": "Baseline 2",
     "proposed": "Proposed",
@@ -145,6 +147,18 @@ METRIC_SPECS = (
         mean_field="mean_answer_row_f1_norm",
         title="Row F1",
     ),
+    MetricSpec(
+        source_metric="answer_set_f1",
+        metric_id="answer_set_f1_norm",
+        mean_field="mean_answer_set_f1_norm",
+        title="Set F1",
+    ),
+    MetricSpec(
+        source_metric="llm_answer_judge",
+        metric_id="llm_answer_judge",
+        mean_field="mean_llm_judge_score",
+        title="LLM Judge",
+    ),
 )
 
 
@@ -157,14 +171,22 @@ def main() -> None:
 
     summaries = load_experiment_summaries(metric_paths)
     if not summaries:
-        raise SystemExit(f"No experiment-level metric summaries found under {results_root}")
+        raise SystemExit(
+            f"No experiment-level metric summaries found under {results_root}"
+        )
 
     metric_specs = selected_metric_specs(set(args.metric or ()))
     if not metric_specs:
         raise SystemExit("No metric columns matched the selected metrics.")
 
     table_data = build_metric_matrix(summaries, metric_specs=metric_specs)
-    if not table_data.datasets or not table_data.llms or not table_data.workflows:
+    metric_specs = metric_specs_with_matrix_values(table_data, metric_specs)
+    if (
+        not metric_specs
+        or not table_data.datasets
+        or not table_data.llms
+        or not table_data.workflows
+    ):
         raise SystemExit("No table cells matched the discovered metric summaries.")
 
     output_dir = resolve_output_dir(args.out_dir, results_root)
@@ -218,6 +240,14 @@ def build_metric_matrix(
     workflows = set()
 
     for summary in summaries:
+        metric_values: list[tuple[MetricSpec, float]] = []
+        for spec in metric_specs:
+            value = summary.values.get(spec.metric_id)
+            if value is not None:
+                metric_values.append((spec, value))
+        if not metric_values:
+            continue
+
         dataset = summary.dataset or summary.graph or "unknown"
         llm = summary.llm_model or "unknown"
         workflow = summary.workflow or "unknown"
@@ -226,10 +256,7 @@ def build_metric_matrix(
         llms.add(llm)
         workflows.add(workflow)
 
-        for spec in metric_specs:
-            value = summary.values.get(spec.metric_id)
-            if value is None:
-                continue
+        for spec, value in metric_values:
             value_accumulators[(dataset, spec.metric_id, llm, workflow)].add(
                 value,
                 weight,
@@ -237,7 +264,9 @@ def build_metric_matrix(
             average_accumulators[(spec.metric_id, llm, workflow)].add(value, weight)
 
     sorted_datasets = tuple(sorted(datasets, key=natural_sort_key))
-    sorted_llms = tuple(sorted(llms, key=lambda value: natural_sort_key(llm_label(value))))
+    sorted_llms = tuple(
+        sorted(llms, key=lambda value: natural_sort_key(llm_label(value)))
+    )
     sorted_workflows = tuple(sorted(workflows, key=workflow_sort_key))
 
     return MetricMatrix(
@@ -245,12 +274,10 @@ def build_metric_matrix(
         llms=sorted_llms,
         workflows=sorted_workflows,
         values={
-            key: accumulator.mean
-            for key, accumulator in value_accumulators.items()
+            key: accumulator.mean for key, accumulator in value_accumulators.items()
         },
         averages={
-            key: accumulator.mean
-            for key, accumulator in average_accumulators.items()
+            key: accumulator.mean for key, accumulator in average_accumulators.items()
         },
     )
 
@@ -263,11 +290,10 @@ def render_workflow_metric_table(
     label: str,
     score_scale: str,
 ) -> str:
+    metric_specs = metric_specs_with_matrix_values(table_data, metric_specs)
     workflow_count = len(table_data.workflows)
     column_spec = (
-        "@{}ll|"
-        + "|".join("c" * workflow_count for _ in table_data.llms)
-        + "@{}"
+        "@{}ll|" + "|".join("c" * workflow_count for _ in table_data.llms) + "@{}"
     )
     lines = [
         "\\begin{table*}[t]",
@@ -282,14 +308,15 @@ def render_workflow_metric_table(
     ]
 
     for dataset in table_data.datasets:
-        lines.extend(
-            latex_dataset_block(
-                dataset,
-                table_data,
-                metric_specs=metric_specs,
-                score_scale=score_scale,
-            )
+        dataset_block = latex_dataset_block(
+            dataset,
+            table_data,
+            metric_specs=metric_specs,
+            score_scale=score_scale,
         )
+        if not dataset_block:
+            continue
+        lines.extend(dataset_block)
         lines.append("\\hline")
 
     lines.extend(
@@ -314,9 +341,10 @@ def render_workflow_metric_table(
 
 
 def latex_matrix_header(table_data: MetricMatrix) -> str:
+    workflow_header_rule = latex_workflow_header_rule(table_data)
     first_header = [
-        "\\multirow{2}{*}{\\textbf{Dataset}}",
-        "\\multirow{2}{*}{\\textbf{Metric}}",
+        "",
+        "",
     ]
     for index, llm in enumerate(table_data.llms):
         alignment = "c|" if index < len(table_data.llms) - 1 else "c"
@@ -326,7 +354,7 @@ def latex_matrix_header(table_data: MetricMatrix) -> str:
         )
 
     second_header = [
-        f"\\textbf{{{escape_latex(workflow_label(workflow))}}}"
+        latex_workflow_header_cell(workflow)
         for _llm in table_data.llms
         for workflow in table_data.workflows
     ]
@@ -334,8 +362,40 @@ def latex_matrix_header(table_data: MetricMatrix) -> str:
     return "\n".join(
         [
             " & ".join(first_header) + " \\\\",
-            "& & " + " & ".join(second_header) + " \\\\",
+            workflow_header_rule,
+            "\\textbf{Graph} & \\textbf{Metric} & "
+            + " & ".join(second_header)
+            + " \\\\",
         ]
+    )
+
+
+def latex_workflow_header_rule(table_data: MetricMatrix) -> str:
+    workflow_rules = ["-" * len(table_data.workflows) for _llm in table_data.llms]
+    return "\\hhline{~~|" + "|".join(workflow_rules) + "}"
+
+
+def latex_workflow_header_cell(workflow: str) -> str:
+    label_lines = [
+        line.strip() for line in workflow_label(workflow).splitlines() if line.strip()
+    ]
+    header_strut = "\\rule{0pt}{2.8ex}"
+    if len(label_lines) <= 1:
+        return (
+            header_strut
+            + f"\\textbf{{{escape_latex(label_lines[0] if label_lines else workflow)}}}"
+        )
+    return (
+        "\\shortstack{"
+        + r"\\".join(
+            (
+                f"{header_strut}\\textbf{{{escape_latex(line)}}}"
+                if index == 0
+                else f"\\textbf{{{escape_latex(line)}}}"
+            )
+            for index, line in enumerate(label_lines)
+        )
+        + "}"
     )
 
 
@@ -346,11 +406,12 @@ def latex_dataset_block(
     metric_specs: tuple[MetricSpec, ...],
     score_scale: str,
 ) -> list[str]:
+    metric_specs = metric_specs_with_dataset_values(table_data, dataset, metric_specs)
     lines = []
     for index, spec in enumerate(metric_specs):
         dataset_cell = (
             f"\\multirow{{{len(metric_specs)}}}{{*}}"
-            f"{{{escape_latex(dataset_label(dataset))}}}"
+            f"{{{latex_dataset_label_cell(dataset)}}}"
             if index == 0
             else ""
         )
@@ -381,6 +442,7 @@ def latex_average_block(
     metric_specs: tuple[MetricSpec, ...],
     score_scale: str,
 ) -> list[str]:
+    metric_specs = metric_specs_with_average_values(table_data, metric_specs)
     lines = []
     for index, spec in enumerate(metric_specs):
         dataset_cell = (
@@ -423,8 +485,53 @@ def is_best_average_value(
         table_data.averages.get((metric_id, llm, candidate_workflow))
         for candidate_workflow in table_data.workflows
     ]
-    best = max((candidate for candidate in candidates if candidate is not None), default=None)
+    best = max(
+        (candidate for candidate in candidates if candidate is not None), default=None
+    )
     return best is not None and abs(value - best) < 1e-12
+
+
+def metric_specs_with_matrix_values(
+    table_data: MetricMatrix,
+    metric_specs: tuple[MetricSpec, ...],
+) -> tuple[MetricSpec, ...]:
+    metric_ids = {
+        metric_id
+        for (_dataset, metric_id, _llm, _workflow), value in table_data.values.items()
+        if value is not None
+    }
+    return tuple(spec for spec in metric_specs if spec.metric_id in metric_ids)
+
+
+def metric_specs_with_dataset_values(
+    table_data: MetricMatrix,
+    dataset: str,
+    metric_specs: tuple[MetricSpec, ...],
+) -> tuple[MetricSpec, ...]:
+    return tuple(
+        spec
+        for spec in metric_specs
+        if any(
+            table_data.values.get((dataset, spec.metric_id, llm, workflow)) is not None
+            for llm in table_data.llms
+            for workflow in table_data.workflows
+        )
+    )
+
+
+def metric_specs_with_average_values(
+    table_data: MetricMatrix,
+    metric_specs: tuple[MetricSpec, ...],
+) -> tuple[MetricSpec, ...]:
+    return tuple(
+        spec
+        for spec in metric_specs
+        if any(
+            table_data.averages.get((spec.metric_id, llm, workflow)) is not None
+            for llm in table_data.llms
+            for workflow in table_data.workflows
+        )
+    )
 
 
 def format_matrix_value(
@@ -467,6 +574,17 @@ def dataset_label(dataset: str) -> str:
     return dataset.replace("_", " ")
 
 
+def latex_dataset_label_cell(dataset: str) -> str:
+    label = dataset_label(dataset)
+    label_lines = {
+        "fictional character": ("fictional", "character"),
+        "flight accident": ("flight", "accident"),
+    }.get(label)
+    if label_lines is None:
+        return escape_latex(label)
+    return "\\shortstack{" + r"\\".join(escape_latex(line) for line in label_lines) + "}"
+
+
 def cleanup_output_dir(output_dir: Path, *, keep_paths: set[Path]) -> None:
     keep = {path.resolve() for path in keep_paths if path.exists()}
     for path in output_dir.iterdir():
@@ -495,10 +613,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--out-dir",
         type=Path,
-        help=(
-            "Output directory. Default: "
-            "<results-root>/metric_tables/latex_table."
-        ),
+        help=("Output directory. Default: <results-root>/metric_tables/latex_table."),
     )
     parser.add_argument(
         "--output-stem",
@@ -754,8 +869,7 @@ def aggregate_group(
         run_count=len(experiment_ids),
         num_examples=total_examples,
         values={
-            spec.metric_id: accumulators[spec.metric_id].mean
-            for spec in metric_specs
+            spec.metric_id: accumulators[spec.metric_id].mean for spec in metric_specs
         },
         source_files=tuple(sorted(source_files)),
     )
@@ -832,6 +946,7 @@ def render_latex_table(
     score_scale: str,
     bold_best: bool,
 ) -> str:
+    metric_specs = metric_specs_with_row_values(rows, metric_specs)
     best_values = best_values_by_dataset(rows, metric_specs) if bold_best else {}
     metric_alignment = "r" * len(metric_specs)
     column_spec = f"llrr{metric_alignment}"
@@ -877,6 +992,7 @@ def render_standalone_latex_document(table_tex: str) -> str:
             "\\usepackage[margin=0.8in]{geometry}",
             "\\usepackage{caption}",
             "\\usepackage{graphicx}",
+            "\\usepackage{hhline}",
             "\\usepackage{multirow}",
             "\\begin{document}",
             table_tex.rstrip(),
@@ -958,7 +1074,7 @@ def latex_header(metric_specs: tuple[MetricSpec, ...], group_by: str) -> str:
         "workflow_llm": "Workflow / LLM",
     }[group_by]
     metric_titles = " & ".join(escape_latex(spec.title) for spec in metric_specs)
-    return f"Dataset & {series_title} & Runs & N & {metric_titles} \\\\"
+    return f"Graph & {series_title} & Runs & N & {metric_titles} \\\\"
 
 
 def latex_row(
@@ -1032,6 +1148,7 @@ def table_to_json(
     group_by: str,
     score_scale: str,
 ) -> dict[str, Any]:
+    metric_specs = metric_specs_with_row_values(rows, metric_specs)
     return {
         "results_root": relative_path(results_root),
         "group_by": group_by,
@@ -1060,6 +1177,19 @@ def table_to_json(
             for row in rows
         ],
     }
+
+
+def metric_specs_with_row_values(
+    rows: list[TableRow],
+    metric_specs: tuple[MetricSpec, ...],
+) -> tuple[MetricSpec, ...]:
+    metric_ids = {
+        metric_id
+        for row in rows
+        for metric_id, value in row.values.items()
+        if value is not None
+    }
+    return tuple(spec for spec in metric_specs if spec.metric_id in metric_ids)
 
 
 def as_float(value: Any) -> float | None:

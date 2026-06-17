@@ -28,6 +28,7 @@ from experiment_config import (  # noqa: E402
 from memgraph_lifecycle import ensure_memgraph_running, load_graph_data  # noqa: E402
 from metrics.provenance_subgraph_jaccard_similarity.metric import (  # noqa: E402
     MemgraphQueryRunner,
+    ProvenanceNodeSetResult,
     provenance_subgraph_jaccard_similarity_result,
 )
 from metrics.runner_utils import get_from_template, load_ground_truth_examples  # noqa: E402
@@ -38,6 +39,8 @@ KNOWN_METRIC_SUFFIXES = (
     "_executable",
     "_provenance_subgraph_jaccard_similarity",
     "_answer_denotation",
+    "_answer_set_f1",
+    "_llm_answer_judge",
 )
 
 
@@ -72,6 +75,7 @@ def main() -> None:
     )
 
     loaded_graph_key: tuple[str, str] | None = None
+    target_cache: dict[str, ProvenanceNodeSetResult] = {}
     completed = 0
     skipped = 0
     for case, source_path, output_path in jobs:
@@ -83,6 +87,7 @@ def main() -> None:
         if graph_key != loaded_graph_key:
             load_graph_data(config.runtime.memgraph, case.graph)
             loaded_graph_key = graph_key
+            target_cache.clear()
 
         print(f"Calculating PSJS metric: {source_path}")
         evaluate_result_file(
@@ -92,6 +97,7 @@ def main() -> None:
             config_path=config_path,
             runner=runner,
             timeout=args.timeout,
+            target_cache=target_cache,
         )
         completed += 1
 
@@ -200,6 +206,7 @@ def evaluate_result_file(
     config_path: Path,
     runner: MemgraphQueryRunner,
     timeout: int,
+    target_cache: dict[str, ProvenanceNodeSetResult] | None = None,
 ) -> None:
     with source_path.open("r", encoding="utf-8") as file:
         examples = json.load(file)
@@ -234,6 +241,7 @@ def evaluate_result_file(
                 target_cypher=expected_code,
                 query_runner=runner,
                 timeout=timeout,
+                target_cache=target_cache,
             )
             result = metric_result.to_dict()
             question = example.get("question")
