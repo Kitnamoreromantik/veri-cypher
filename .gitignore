@@ -67,14 +67,11 @@ experimental_results/CypherBench_parallel/**/*_answer_denotation.json
 experimental_results/CypherBench_parallel/**/*_executable.json
 experimental_results/CypherBench_parallel/**/*_execution_accuracy.json
 experimental_results/CypherBench_parallel/**/*_provenance_subgraph_jaccard_similarity.json
-experimental_results/CypherBench_parallel/**/metric_plots/
-experimental_results/CypherBench_parallel/**/metric_tables/
+!experimental_results/CypherBench_parallel/metric_tables/**/*.pdf
 
 # Generated error-analysis and abort marker outputs.
 experimental_results/CypherBench_parallel/**/_abort_markers/
 experimental_results/CypherBench_parallel/**/ABORTED_*.json
-experimental_results/CypherBench_parallel/**/error_analysis/
-experimental_results/CypherBench_parallel/**/error_analysis_*.json
 experimental_results/CypherBench_parallel/**/error_distribution_report.json
 experimental_results/CypherBench_parallel/**/annotation_template.csv
 

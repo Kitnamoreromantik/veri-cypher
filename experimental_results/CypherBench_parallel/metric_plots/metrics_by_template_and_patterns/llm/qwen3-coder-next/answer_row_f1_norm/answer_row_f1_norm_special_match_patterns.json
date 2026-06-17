@@ -1,0 +1,99 @@
+{
+  "metric_id": "answer_row_f1_norm",
+  "metric_title": "Answer Row F1",
+  "chart_id": "special_match_patterns",
+  "title_suffix": "across special MATCH patterns",
+  "chart_title": "Answer Row F1 across special MATCH patterns",
+  "radial_scale": {
+    "min": 0.0,
+    "max": 1.0,
+    "ticks": [
+      0.2,
+      0.4,
+      0.6,
+      0.8,
+      1.0
+    ]
+  },
+  "axes": [
+    "special_comparison",
+    "special_optional-match",
+    "special_three-node-groupby",
+    "special_time-sensitive",
+    "special_union"
+  ],
+  "methods": [
+    "single_llm",
+    "veri_cypher",
+    "veri_cypher_no_entity_check"
+  ],
+  "values": {
+    "single_llm": [
+      0.4251807180797955,
+      0.5830775414050452,
+      0.5309717319125591,
+      0.6034715986702988,
+      0.49609339141696496
+    ],
+    "veri_cypher": [
+      0.4633569739952719,
+      0.6839086563206953,
+      0.6881950114774017,
+      0.5127882267118012,
+      0.5689483267500962
+    ],
+    "veri_cypher_no_entity_check": [
+      0.45636540330417885,
+      0.6105450540447191,
+      0.5795931410127038,
+      0.5340118839659348,
+      0.5769195222043441
+    ]
+  },
+  "counts": {
+    "single_llm": [
+      147,
+      268,
+      260,
+      60,
+      310
+    ],
+    "veri_cypher": [
+      141,
+      249,
+      238,
+      51,
+      279
+    ],
+    "veri_cypher_no_entity_check": [
+      147,
+      268,
+      260,
+      60,
+      310
+    ]
+  },
+  "source_files": [
+    "experimental_results/CypherBench_parallel/company/company_answers_single_llm_qwen-qwen3-coder-next_20260608_011241_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/company/company_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260613_071134_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/company/company_answers_veri_cypher_qwen-qwen3-coder-next_20260608_021418_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/fictional_character/fictional_character_answers_single_llm_qwen-qwen3-coder-next_20260608_011210_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/fictional_character/fictional_character_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260608_051537_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/fictional_character/fictional_character_answers_veri_cypher_qwen-qwen3-coder-next_20260608_015806_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/flight_accident/flight_accident_answers_single_llm_qwen-qwen3-coder-next_20260608_011208_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/flight_accident/flight_accident_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260608_023916_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/flight_accident/flight_accident_answers_veri_cypher_qwen-qwen3-coder-next_20260608_013423_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/geography/geography_answers_single_llm_qwen-qwen3-coder-next_20260609_084816_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/geography/geography_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260609_224600_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/geography/geography_answers_veri_cypher_qwen-qwen3-coder-next_20260609_094814_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/movie/movie_answers_single_llm_qwen-qwen3-coder-next_20260609_084838_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/movie/movie_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260613_124451_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/movie/movie_answers_veri_cypher_qwen-qwen3-coder-next_20260613_102213_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/nba/nba_answers_single_llm_qwen-qwen3-coder-next_20260609_084733_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/nba/nba_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260609_230710_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/nba/nba_answers_veri_cypher_qwen-qwen3-coder-next_20260612_214802_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/politics/politics_answers_single_llm_qwen-qwen3-coder-next_20260611_153153_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/politics/politics_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260613_020846_answer_denotation.json",
+    "experimental_results/CypherBench_parallel/politics/politics_answers_veri_cypher_qwen-qwen3-coder-next_20260611_170248_answer_denotation.json"
+  ]
+}

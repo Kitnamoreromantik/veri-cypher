@@ -1,0 +1,7 @@
+{
+  "single_llm": "single_llm",
+  "veri_cypher": "veri_cypher",
+  "veri_cypher_no_entity_check": "veri_cypher_no_entity_check",
+  "deepseek-v4-flash": "deepseek-v4-flash",
+  "qwen3-coder-next": "qwen3-coder-next"
+}

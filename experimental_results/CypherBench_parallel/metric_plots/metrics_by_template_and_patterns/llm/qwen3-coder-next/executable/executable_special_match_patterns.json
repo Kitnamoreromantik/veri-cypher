@@ -1,0 +1,99 @@
+{
+  "metric_id": "executable",
+  "metric_title": "EX",
+  "chart_id": "special_match_patterns",
+  "title_suffix": "across special MATCH patterns",
+  "chart_title": "EX across special MATCH patterns",
+  "radial_scale": {
+    "min": 0.0,
+    "max": 1.0,
+    "ticks": [
+      0.2,
+      0.4,
+      0.6,
+      0.8,
+      1.0
+    ]
+  },
+  "axes": [
+    "special_comparison",
+    "special_optional-match",
+    "special_three-node-groupby",
+    "special_time-sensitive",
+    "special_union"
+  ],
+  "methods": [
+    "single_llm",
+    "veri_cypher",
+    "veri_cypher_no_entity_check"
+  ],
+  "values": {
+    "single_llm": [
+      0.9727891156462585,
+      0.8917910447761194,
+      0.9230769230769231,
+      0.9833333333333333,
+      0.7096774193548387
+    ],
+    "veri_cypher": [
+      1.0,
+      0.9742489270386266,
+      0.9773755656108597,
+      0.9791666666666666,
+      0.846441947565543
+    ],
+    "veri_cypher_no_entity_check": [
+      0.9455782312925171,
+      0.9291044776119403,
+      0.9192307692307692,
+      0.8833333333333333,
+      0.8193548387096774
+    ]
+  },
+  "counts": {
+    "single_llm": [
+      147,
+      268,
+      260,
+      60,
+      310
+    ],
+    "veri_cypher": [
+      138,
+      233,
+      221,
+      48,
+      267
+    ],
+    "veri_cypher_no_entity_check": [
+      147,
+      268,
+      260,
+      60,
+      310
+    ]
+  },
+  "source_files": [
+    "experimental_results/CypherBench_parallel/company/company_answers_single_llm_qwen-qwen3-coder-next_20260608_011241_executable.json",
+    "experimental_results/CypherBench_parallel/company/company_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260613_071134_executable.json",
+    "experimental_results/CypherBench_parallel/company/company_answers_veri_cypher_qwen-qwen3-coder-next_20260608_021418_executable.json",
+    "experimental_results/CypherBench_parallel/fictional_character/fictional_character_answers_single_llm_qwen-qwen3-coder-next_20260608_011210_executable.json",
+    "experimental_results/CypherBench_parallel/fictional_character/fictional_character_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260608_051537_executable.json",
+    "experimental_results/CypherBench_parallel/fictional_character/fictional_character_answers_veri_cypher_qwen-qwen3-coder-next_20260608_015806_executable.json",
+    "experimental_results/CypherBench_parallel/flight_accident/flight_accident_answers_single_llm_qwen-qwen3-coder-next_20260608_011208_executable.json",
+    "experimental_results/CypherBench_parallel/flight_accident/flight_accident_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260608_023916_executable.json",
+    "experimental_results/CypherBench_parallel/flight_accident/flight_accident_answers_veri_cypher_qwen-qwen3-coder-next_20260608_013423_executable.json",
+    "experimental_results/CypherBench_parallel/geography/geography_answers_single_llm_qwen-qwen3-coder-next_20260609_084816_executable.json",
+    "experimental_results/CypherBench_parallel/geography/geography_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260609_224600_executable.json",
+    "experimental_results/CypherBench_parallel/geography/geography_answers_veri_cypher_qwen-qwen3-coder-next_20260609_094814_executable.json",
+    "experimental_results/CypherBench_parallel/movie/movie_answers_single_llm_qwen-qwen3-coder-next_20260609_084838_executable.json",
+    "experimental_results/CypherBench_parallel/movie/movie_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260613_124451_executable.json",
+    "experimental_results/CypherBench_parallel/movie/movie_answers_veri_cypher_qwen-qwen3-coder-next_20260613_102213_executable.json",
+    "experimental_results/CypherBench_parallel/nba/nba_answers_single_llm_qwen-qwen3-coder-next_20260609_084733_executable.json",
+    "experimental_results/CypherBench_parallel/nba/nba_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260609_230710_executable.json",
+    "experimental_results/CypherBench_parallel/nba/nba_answers_veri_cypher_qwen-qwen3-coder-next_20260612_214802_executable.json",
+    "experimental_results/CypherBench_parallel/politics/politics_answers_single_llm_qwen-qwen3-coder-next_20260611_153153_executable.json",
+    "experimental_results/CypherBench_parallel/politics/politics_answers_veri_cypher_no_entity_check_qwen-qwen3-coder-next_20260613_020846_executable.json",
+    "experimental_results/CypherBench_parallel/politics/politics_answers_veri_cypher_qwen-qwen3-coder-next_20260611_170248_executable.json"
+  ]
+}

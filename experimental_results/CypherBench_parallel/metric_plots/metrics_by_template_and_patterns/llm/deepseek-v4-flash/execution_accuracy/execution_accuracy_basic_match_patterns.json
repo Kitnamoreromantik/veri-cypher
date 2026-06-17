@@ -1,0 +1,113 @@
+{
+  "metric_id": "execution_accuracy",
+  "metric_title": "EA",
+  "chart_id": "basic_match_patterns",
+  "title_suffix": "across basic MATCH patterns",
+  "chart_title": "EA across basic MATCH patterns",
+  "radial_scale": {
+    "min": 0.0,
+    "max": 1.0,
+    "ticks": [
+      0.2,
+      0.4,
+      0.6,
+      0.8,
+      1.0
+    ]
+  },
+  "axes": [
+    "basic_(n)",
+    "basic_(n)-(m0)",
+    "basic_(n)-(m0)-(m1*)",
+    "basic_(n)-(m0*)",
+    "basic_(n)-(m0*),(n)-(m1*)",
+    "basic_(n)=(m0)",
+    "basic_(n*)"
+  ],
+  "methods": [
+    "single_llm",
+    "veri_cypher",
+    "veri_cypher_no_entity_check"
+  ],
+  "values": {
+    "single_llm": [
+      0.9016393442622951,
+      0.4647887323943662,
+      0.60790273556231,
+      0.800561797752809,
+      0.6756756756756757,
+      0.3617021276595745,
+      0.8983050847457628
+    ],
+    "veri_cypher": [
+      0.819672131147541,
+      0.5070422535211268,
+      0.6990881458966566,
+      0.848314606741573,
+      0.8348348348348348,
+      0.3617021276595745,
+      0.9661016949152542
+    ],
+    "veri_cypher_no_entity_check": [
+      0.7704918032786885,
+      0.4788732394366197,
+      0.6717325227963525,
+      0.8398876404494382,
+      0.7627627627627628,
+      0.43617021276595747,
+      0.9491525423728814
+    ]
+  },
+  "counts": {
+    "single_llm": [
+      61,
+      71,
+      329,
+      356,
+      333,
+      94,
+      59
+    ],
+    "veri_cypher": [
+      61,
+      71,
+      329,
+      356,
+      333,
+      94,
+      59
+    ],
+    "veri_cypher_no_entity_check": [
+      61,
+      71,
+      329,
+      356,
+      333,
+      94,
+      59
+    ]
+  },
+  "source_files": [
+    "experimental_results/CypherBench_parallel/company/company_answers_single_llm_deepseek-deepseek-v4-flash_20260608_013017_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/company/company_answers_veri_cypher_deepseek-deepseek-v4-flash_20260609_013534_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/company/company_answers_veri_cypher_no_entity_check_deepseek-deepseek-v4-flash_20260609_044856_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/fictional_character/fictional_character_answers_single_llm_deepseek-deepseek-v4-flash_20260608_012820_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/fictional_character/fictional_character_answers_veri_cypher_deepseek-deepseek-v4-flash_20260608_033142_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/fictional_character/fictional_character_answers_veri_cypher_no_entity_check_deepseek-deepseek-v4-flash_20260608_072030_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/flight_accident/flight_accident_answers_single_llm_deepseek-deepseek-v4-flash_20260608_012119_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/flight_accident/flight_accident_answers_veri_cypher_deepseek-deepseek-v4-flash_20260608_015726_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/flight_accident/flight_accident_answers_veri_cypher_no_entity_check_deepseek-deepseek-v4-flash_20260608_030503_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/geography/geography_answers_single_llm_deepseek-deepseek-v4-flash_20260609_090857_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/geography/geography_answers_veri_cypher_deepseek-deepseek-v4-flash_20260613_051704_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/geography/geography_answers_veri_cypher_no_entity_check_deepseek-deepseek-v4-flash_20260609_233740_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/movie/movie_answers_single_llm_deepseek-deepseek-v4-flash_20260615_020823_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/movie/movie_answers_veri_cypher_deepseek-deepseek-v4-flash_20260613_200155_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/movie/movie_answers_veri_cypher_no_entity_check_deepseek-deepseek-v4-flash_20260613_144114_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/nba/nba_answers_single_llm_deepseek-deepseek-v4-flash_20260614_221043_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/nba/nba_answers_veri_cypher_deepseek-deepseek-v4-flash_20260613_042057_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/nba/nba_answers_veri_cypher_no_entity_check_deepseek-deepseek-v4-flash_20260609_233303_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/politics/politics_answers_single_llm_deepseek-deepseek-v4-flash_20260615_002800_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/politics/politics_answers_veri_cypher_deepseek-deepseek-v4-flash_20260611_200826_execution_accuracy.json",
+    "experimental_results/CypherBench_parallel/politics/politics_answers_veri_cypher_no_entity_check_deepseek-deepseek-v4-flash_20260612_235406_execution_accuracy.json"
+  ]
+}
