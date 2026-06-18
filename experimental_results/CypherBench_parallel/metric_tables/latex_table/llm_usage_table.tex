@@ -1,0 +1,66 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{hhline}
+\usepackage{multirow}
+\begin{document}
+\begin{table*}[t]
+\centering
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.2}
+
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}ll|ccc|ccc@{}}
+ &  & \multicolumn{3}{c|}{\textbf{Deepseek V4 Flash}} & \multicolumn{3}{c}{\textbf{Qwen3 Coder Next}} \\
+\hhline{~~|---|---}
+\textbf{Graph} & \textbf{Usage} & \rule{0pt}{2.8ex}\textbf{Single} & \shortstack{\rule{0pt}{2.8ex}\textbf{VeriCypher}\\\textbf{(no entity check)}} & \rule{0pt}{2.8ex}\textbf{VeriCypher} & \rule{0pt}{2.8ex}\textbf{Single} & \shortstack{\rule{0pt}{2.8ex}\textbf{VeriCypher}\\\textbf{(no entity check)}} & \rule{0pt}{2.8ex}\textbf{VeriCypher} \\
+\hline
+\multirow{4}{*}{company} & Calls & 347 & 1,050 & 1,282 & 347 & 1,304 & 1,805 \\
+ & Prompt Tok. & 256,883 & 1,151,297 & 1,288,088 & 230,587 & 1,250,538 & 1,629,866 \\
+ & Compl. Tok. & 105,599 & 229,934 & 314,638 & 43,975 & 149,417 & 318,798 \\
+ & Total Tok. & 362,482 & 1,381,231 & 1,602,726 & 274,562 & 1,399,955 & 1,948,664 \\
+\hline
+\multirow{4}{*}{\shortstack{fictional\\character}} & Calls & 385 & 1,034 & 1,156 & 385 & 1,232 & 1,586 \\
+ & Prompt Tok. & 276,946 & 1,234,211 & 1,302,462 & 270,268 & 1,661,527 & 1,965,584 \\
+ & Compl. Tok. & 98,778 & 301,122 & 324,550 & 47,480 & 296,714 & 324,264 \\
+ & Total Tok. & 375,724 & 1,535,333 & 1,627,012 & 317,748 & 1,958,241 & 2,289,848 \\
+\hline
+\multirow{4}{*}{\shortstack{flight\\accident}} & Calls & 189 & 448 & 549 & 189 & 480 & 548 \\
+ & Prompt Tok. & 164,568 & 456,858 & 507,576 & 167,398 & 509,102 & 537,171 \\
+ & Compl. Tok. & 46,811 & 91,577 & 157,299 & 22,047 & 87,813 & 86,890 \\
+ & Total Tok. & 211,379 & 548,435 & 664,875 & 189,445 & 596,915 & 624,061 \\
+\hline
+\multirow{4}{*}{geography} & Calls & 366 & 1,026 & 1,139 & 366 & 1,186 & 1,433 \\
+ & Prompt Tok. & 423,513 & 1,270,983 & 1,387,298 & 425,940 & 1,452,680 & 1,556,962 \\
+ & Compl. Tok. & 95,253 & 231,235 & 291,358 & 46,392 & 133,907 & 147,162 \\
+ & Total Tok. & 518,766 & 1,502,218 & 1,678,656 & 472,332 & 1,586,587 & 1,704,124 \\
+\hline
+\multirow{4}{*}{movie} & Calls & 401 & 1,082 & 1,202 & 401 & 1,436 & 1,794 \\
+ & Prompt Tok. & 401,735 & 1,362,003 & 1,371,145 & 376,556 & 1,527,351 & 1,728,857 \\
+ & Compl. Tok. & 108,682 & 238,750 & 288,396 & 50,089 & 159,657 & 182,839 \\
+ & Total Tok. & 510,417 & 1,600,753 & 1,659,541 & 426,645 & 1,687,008 & 1,911,696 \\
+\hline
+\multirow{4}{*}{nba} & Calls & 270 & 690 & 671 & 270 & 820 & 960 \\
+ & Prompt Tok. & 248,680 & 786,776 & 811,782 & 228,810 & 884,656 & 972,333 \\
+ & Compl. Tok. & 77,686 & 137,257 & 155,030 & 31,400 & 86,620 & 96,838 \\
+ & Total Tok. & 326,366 & 924,033 & 966,812 & 260,210 & 971,276 & 1,069,171 \\
+\hline
+\multirow{4}{*}{politics} & Calls & 388 & 1,079 & 1,304 & 387 & 1,592 & 1,939 \\
+ & Prompt Tok. & 404,554 & 1,369,198 & 1,540,039 & 374,216 & 1,702,023 & 1,886,045 \\
+ & Compl. Tok. & 140,218 & 292,658 & 417,068 & 52,796 & 200,398 & 213,450 \\
+ & Total Tok. & 544,772 & 1,661,856 & 1,957,107 & 427,012 & 1,902,421 & 2,099,495 \\
+\hline
+\multirow{4}{*}{\textbf{Total}} & Calls & 2,346 & 6,409 & 7,303 & 2,345 & 8,050 & 10,065 \\
+ & Prompt Tok. & 2,176,879 & 7,631,326 & 8,208,390 & 2,073,775 & 8,987,877 & 10,276,818 \\
+ & Compl. Tok. & 673,027 & 1,522,533 & 1,948,339 & 294,179 & 1,114,526 & 1,370,241 \\
+ & Total Tok. & 2,849,906 & 9,153,859 & 10,156,729 & 2,367,954 & 10,102,403 & 11,647,059 \\
+\end{tabular}%
+}
+
+\caption{CypherBench LLM usage summary. Values are totals over result rows.}
+\label{table:workflow_llm_usage_comparison}
+\end{table*}
+\end{document}

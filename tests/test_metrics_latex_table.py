@@ -6,13 +6,17 @@ import unittest
 from app.metrics.latex_table.run import (
     build_metric_matrix,
     build_table_rows,
+    build_usage_matrix,
     cleanup_output_dir,
     discover_metric_paths,
     load_experiment_summaries,
+    load_usage_summaries,
     render_latex_table,
     render_standalone_latex_document,
+    render_workflow_usage_table,
     render_workflow_metric_table,
     selected_metric_specs,
+    selected_usage_specs,
 )
 
 
@@ -273,6 +277,76 @@ class MetricsLatexTableTests(unittest.TestCase):
         self.assertIn("\\begin{table*}[t]", document)
         self.assertIn("\\end{document}", document)
 
+    def test_usage_matrix_sums_llm_usage_from_source_results(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            result_path = (
+                root
+                / "company"
+                / "company_answers_single_llm_model-a_20260604_010203.json"
+            )
+            self.write_result(
+                result_path,
+                [
+                    {
+                        "llm_usage": {
+                            "llm_calls": 2,
+                            "prompt_tokens": 100,
+                            "completion_tokens": 20,
+                            "total_tokens": 120,
+                        }
+                    },
+                    {
+                        "llm_usage": {
+                            "llm_calls": 3,
+                            "prompt_tokens": 200,
+                            "completion_tokens": 30,
+                            "total_tokens": 230,
+                        }
+                    },
+                ],
+            )
+            self.write_metric(
+                root
+                / "company"
+                / "company_answers_single_llm_model-a_20260604_010203_answer_set_f1.json",
+                self.metric_payload(
+                    metric="answer_set_f1",
+                    experiment_result_id="company_answers_single_llm_model-a_20260604_010203",
+                    llm_model="openrouter:test/model-a",
+                    mean_answer_set_f1_norm=0.9,
+                    source_result_path=str(result_path),
+                ),
+            )
+
+            summaries = load_experiment_summaries(discover_metric_paths(root))
+            usage_summaries = load_usage_summaries(root, summaries=summaries)
+            usage_specs = selected_usage_specs({"llm_calls", "total_tokens"})
+            table_data = build_usage_matrix(usage_summaries, usage_specs=usage_specs)
+            table = render_workflow_usage_table(
+                table_data,
+                usage_specs=usage_specs,
+                caption="Usage",
+                label="table:usage",
+            )
+
+        self.assertEqual(
+            table_data.values[
+                ("company", "llm_calls", "openrouter:test/model-a", "single_llm")
+            ],
+            5,
+        )
+        self.assertEqual(
+            table_data.averages[
+                ("total_tokens", "openrouter:test/model-a", "single_llm")
+            ],
+            350,
+        )
+        self.assertIn("\\textbf{Graph} & \\textbf{Usage}", table)
+        self.assertIn("Calls & 5", table)
+        self.assertIn("Total Tok. & 350", table)
+        self.assertIn("\\textbf{Total}", table)
+
     def test_output_cleanup_keeps_only_current_latex_and_pdf(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             output_dir = Path(temp_dir)
@@ -295,6 +369,11 @@ class MetricsLatexTableTests(unittest.TestCase):
         path.write_text(json.dumps(payload), encoding="utf-8")
 
     @staticmethod
+    def write_result(path: Path, payload: list[dict]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+    @staticmethod
     def metric_payload(
         *,
         metric: str,
@@ -304,12 +383,14 @@ class MetricsLatexTableTests(unittest.TestCase):
         workflow: str = "single_llm",
         llm_model: str = "openrouter:test/model-a",
         num_examples: int = 10,
+        source_result_path: str | None = None,
         **values,
     ) -> dict:
         return {
             "metric": metric,
             "experiment_result_id": experiment_result_id,
-            "source_result_path": f"experimental_results/test/{experiment_result_id}.json",
+            "source_result_path": source_result_path
+            or f"experimental_results/test/{experiment_result_id}.json",
             "dataset": dataset,
             "graph": graph or dataset,
             "workflow": workflow,

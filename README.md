@@ -456,6 +456,14 @@ uv run python app/metrics/latex_table/run.py \
   --results-root experimental_results/CypherBench_parallel
 ```
 
+Generate a LaTeX/PDF LLM usage table:
+
+```bash
+uv run python app/metrics/latex_table/run.py \
+  --results-root experimental_results/CypherBench_parallel \
+  --table-type usage
+```
+
 Run deterministic error analysis:
 
 ```bash

@@ -6,7 +6,7 @@ Examples:
 
   uv run python app/metrics/latex_table/run.py \
     --results-root experimental_results/CypherBench_parallel \
-    --group-by llm
+    --table-type usage
 """
 
 from __future__ import annotations
@@ -43,6 +43,11 @@ KNOWN_METRIC_SUFFIXES = (
 DEFAULT_CAPTION = "CypherBench metric summary. Values are percentages."
 DEFAULT_LABEL = "table:workflow_metric_comparison"
 DEFAULT_OUTPUT_STEM = "metrics_table"
+DEFAULT_USAGE_CAPTION = (
+    "CypherBench LLM usage summary. Values are totals over result rows."
+)
+DEFAULT_USAGE_LABEL = "table:workflow_llm_usage_comparison"
+DEFAULT_USAGE_OUTPUT_STEM = "llm_usage_table"
 LATEX_AUX_SUFFIXES = (".aux", ".fdb_latexmk", ".fls", ".log")
 MISSING_VALUE = "--"
 WORKFLOW_LABELS = {
@@ -71,6 +76,12 @@ class MetricSpec:
     title: str
 
 
+@dataclass(frozen=True)
+class UsageSpec:
+    usage_id: str
+    title: str
+
+
 @dataclass
 class ExperimentSummary:
     experiment_result_id: str
@@ -80,6 +91,7 @@ class ExperimentSummary:
     llm_model: str
     num_examples: int
     values: dict[str, float] = field(default_factory=dict)
+    result_path: str = ""
     source_files: set[str] = field(default_factory=set)
 
 
@@ -161,10 +173,47 @@ METRIC_SPECS = (
     ),
 )
 
+USAGE_SPECS = (
+    UsageSpec(usage_id="llm_calls", title="Calls"),
+    UsageSpec(usage_id="prompt_tokens", title="Prompt Tok."),
+    UsageSpec(usage_id="completion_tokens", title="Compl. Tok."),
+    UsageSpec(usage_id="total_tokens", title="Total Tok."),
+)
+
 
 def main() -> None:
     args = parse_args()
     results_root = resolve_results_root(args.results_root, args.config)
+
+    output_dir = resolve_output_dir(args.out_dir, results_root)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.table_type == "usage":
+        tex = usage_table_document(results_root, args)
+    else:
+        tex = metric_table_document(results_root, args)
+
+    output_stem = args.output_stem or (
+        DEFAULT_USAGE_OUTPUT_STEM if args.table_type == "usage" else DEFAULT_OUTPUT_STEM
+    )
+    tex_path = output_dir / f"{output_stem}.tex"
+    tex_path.write_text(tex, encoding="utf-8")
+
+    pdf_path = tex_path.with_suffix(".pdf")
+    if args.compile_pdf:
+        pdf_path = compile_pdf(tex_path)
+
+    cleanup_output_dir(
+        output_dir,
+        keep_paths=latex_output_keep_paths(output_dir, tex_path, pdf_path),
+    )
+
+    print(f"Wrote: {tex_path}")
+    if args.compile_pdf:
+        print(f"Wrote: {pdf_path}")
+
+
+def metric_table_document(results_root: Path, args: argparse.Namespace) -> str:
     metric_paths = discover_metric_paths(results_root)
     if not metric_paths:
         raise SystemExit(f"No metric JSON files found under {results_root}")
@@ -189,30 +238,46 @@ def main() -> None:
     ):
         raise SystemExit("No table cells matched the discovered metric summaries.")
 
-    output_dir = resolve_output_dir(args.out_dir, results_root)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    tex = render_standalone_latex_document(
+    return render_standalone_latex_document(
         render_workflow_metric_table(
             table_data,
             metric_specs=metric_specs,
-            caption=args.caption,
-            label=args.label,
+            caption=args.caption or DEFAULT_CAPTION,
+            label=args.label or DEFAULT_LABEL,
             score_scale=args.score_scale,
         )
     )
-    tex_path = output_dir / f"{args.output_stem}.tex"
-    tex_path.write_text(tex, encoding="utf-8")
 
-    pdf_path = tex_path.with_suffix(".pdf")
-    if args.compile_pdf:
-        pdf_path = compile_pdf(tex_path)
 
-    cleanup_output_dir(output_dir, keep_paths={tex_path, pdf_path})
+def usage_table_document(results_root: Path, args: argparse.Namespace) -> str:
+    metric_paths = discover_metric_paths(results_root)
+    summaries = load_experiment_summaries(metric_paths) if metric_paths else []
+    usage_summaries = load_usage_summaries(results_root, summaries=summaries)
+    if not usage_summaries:
+        raise SystemExit(f"No result rows with llm_usage found under {results_root}")
 
-    print(f"Wrote: {tex_path}")
-    if args.compile_pdf:
-        print(f"Wrote: {pdf_path}")
+    usage_specs = selected_usage_specs(set(args.usage_metric or ()))
+    if not usage_specs:
+        raise SystemExit("No usage columns matched the selected usage metrics.")
+
+    table_data = build_usage_matrix(usage_summaries, usage_specs=usage_specs)
+    usage_specs = usage_specs_with_matrix_values(table_data, usage_specs)
+    if (
+        not usage_specs
+        or not table_data.datasets
+        or not table_data.llms
+        or not table_data.workflows
+    ):
+        raise SystemExit("No table cells matched the discovered LLM usage.")
+
+    return render_standalone_latex_document(
+        render_workflow_usage_table(
+            table_data,
+            usage_specs=usage_specs,
+            caption=args.caption or DEFAULT_USAGE_CAPTION,
+            label=args.label or DEFAULT_USAGE_LABEL,
+        )
+    )
 
 
 @dataclass(frozen=True)
@@ -222,6 +287,18 @@ class MetricMatrix:
     workflows: tuple[str, ...]
     values: dict[tuple[str, str, str, str], float | None]
     averages: dict[tuple[str, str, str], float | None]
+
+
+@dataclass
+class UsageSummary:
+    experiment_result_id: str
+    dataset: str
+    graph: str
+    workflow: str
+    llm_model: str
+    num_examples: int
+    values: dict[str, float]
+    source_file: str
 
 
 def build_metric_matrix(
@@ -279,6 +356,47 @@ def build_metric_matrix(
         averages={
             key: accumulator.mean for key, accumulator in average_accumulators.items()
         },
+    )
+
+
+def build_usage_matrix(
+    summaries: list[UsageSummary],
+    *,
+    usage_specs: tuple[UsageSpec, ...],
+) -> MetricMatrix:
+    values: dict[tuple[str, str, str, str], float] = defaultdict(float)
+    totals: dict[tuple[str, str, str], float] = defaultdict(float)
+    datasets = set()
+    llms = set()
+    workflows = set()
+
+    for summary in summaries:
+        dataset = summary.dataset or summary.graph or "unknown"
+        llm = summary.llm_model or "unknown"
+        workflow = summary.workflow or "unknown"
+        datasets.add(dataset)
+        llms.add(llm)
+        workflows.add(workflow)
+
+        for spec in usage_specs:
+            value = summary.values.get(spec.usage_id)
+            if value is None:
+                continue
+            values[(dataset, spec.usage_id, llm, workflow)] += value
+            totals[(spec.usage_id, llm, workflow)] += value
+
+    sorted_datasets = tuple(sorted(datasets, key=natural_sort_key))
+    sorted_llms = tuple(
+        sorted(llms, key=lambda value: natural_sort_key(llm_label(value)))
+    )
+    sorted_workflows = tuple(sorted(workflows, key=workflow_sort_key))
+
+    return MetricMatrix(
+        datasets=sorted_datasets,
+        llms=sorted_llms,
+        workflows=sorted_workflows,
+        values=dict(values),
+        averages=dict(totals),
     )
 
 
@@ -340,7 +458,65 @@ def render_workflow_metric_table(
     return "\n".join(lines)
 
 
+def render_workflow_usage_table(
+    table_data: MetricMatrix,
+    *,
+    usage_specs: tuple[UsageSpec, ...],
+    caption: str,
+    label: str,
+) -> str:
+    usage_specs = usage_specs_with_matrix_values(table_data, usage_specs)
+    workflow_count = len(table_data.workflows)
+    column_spec = (
+        "@{}ll|" + "|".join("c" * workflow_count for _ in table_data.llms) + "@{}"
+    )
+    lines = [
+        "\\begin{table*}[t]",
+        "\\centering",
+        "\\setlength{\\tabcolsep}{3pt}",
+        "\\renewcommand{\\arraystretch}{1.2}",
+        "",
+        "\\resizebox{\\textwidth}{!}{%",
+        f"\\begin{{tabular}}{{{column_spec}}}",
+        latex_matrix_header_with_value_title(table_data, value_title="Usage"),
+        "\\hline",
+    ]
+
+    for dataset in table_data.datasets:
+        dataset_block = latex_usage_dataset_block(
+            dataset,
+            table_data,
+            usage_specs=usage_specs,
+        )
+        if not dataset_block:
+            continue
+        lines.extend(dataset_block)
+        lines.append("\\hline")
+
+    lines.extend(latex_usage_total_block(table_data, usage_specs=usage_specs))
+    lines.extend(
+        [
+            "\\end{tabular}%",
+            "}",
+            "",
+            f"\\caption{{{escape_latex(caption)}}}",
+            f"\\label{{{label}}}",
+            "\\end{table*}",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
 def latex_matrix_header(table_data: MetricMatrix) -> str:
+    return latex_matrix_header_with_value_title(table_data, value_title="Metric")
+
+
+def latex_matrix_header_with_value_title(
+    table_data: MetricMatrix,
+    *,
+    value_title: str,
+) -> str:
     workflow_header_rule = latex_workflow_header_rule(table_data)
     first_header = [
         "",
@@ -363,7 +539,7 @@ def latex_matrix_header(table_data: MetricMatrix) -> str:
         [
             " & ".join(first_header) + " \\\\",
             workflow_header_rule,
-            "\\textbf{Graph} & \\textbf{Metric} & "
+            f"\\textbf{{Graph}} & \\textbf{{{escape_latex(value_title)}}} & "
             + " & ".join(second_header)
             + " \\\\",
         ]
@@ -472,6 +648,72 @@ def latex_average_block(
     return lines
 
 
+def latex_usage_dataset_block(
+    dataset: str,
+    table_data: MetricMatrix,
+    *,
+    usage_specs: tuple[UsageSpec, ...],
+) -> list[str]:
+    usage_specs = usage_specs_with_dataset_values(table_data, dataset, usage_specs)
+    lines = []
+    for index, spec in enumerate(usage_specs):
+        dataset_cell = (
+            f"\\multirow{{{len(usage_specs)}}}{{*}}"
+            f"{{{latex_dataset_label_cell(dataset)}}}"
+            if index == 0
+            else ""
+        )
+        values = [
+            format_usage_value(
+                table_data.values.get((dataset, spec.usage_id, llm, workflow))
+            )
+            for llm in table_data.llms
+            for workflow in table_data.workflows
+        ]
+        lines.append(
+            " & ".join(
+                [
+                    dataset_cell,
+                    escape_latex(spec.title),
+                    *values,
+                ]
+            )
+            + " \\\\"
+        )
+    return lines
+
+
+def latex_usage_total_block(
+    table_data: MetricMatrix,
+    *,
+    usage_specs: tuple[UsageSpec, ...],
+) -> list[str]:
+    usage_specs = usage_specs_with_total_values(table_data, usage_specs)
+    lines = []
+    for index, spec in enumerate(usage_specs):
+        dataset_cell = (
+            f"\\multirow{{{len(usage_specs)}}}{{*}}{{\\textbf{{Total}}}}"
+            if index == 0
+            else ""
+        )
+        values = [
+            format_usage_value(table_data.averages.get((spec.usage_id, llm, workflow)))
+            for llm in table_data.llms
+            for workflow in table_data.workflows
+        ]
+        lines.append(
+            " & ".join(
+                [
+                    dataset_cell,
+                    escape_latex(spec.title),
+                    *values,
+                ]
+            )
+            + " \\\\"
+        )
+    return lines
+
+
 def is_best_average_value(
     table_data: MetricMatrix,
     metric_id: str,
@@ -534,6 +776,49 @@ def metric_specs_with_average_values(
     )
 
 
+def usage_specs_with_matrix_values(
+    table_data: MetricMatrix,
+    usage_specs: tuple[UsageSpec, ...],
+) -> tuple[UsageSpec, ...]:
+    usage_ids = {
+        usage_id
+        for (_dataset, usage_id, _llm, _workflow), value in table_data.values.items()
+        if value is not None
+    }
+    return tuple(spec for spec in usage_specs if spec.usage_id in usage_ids)
+
+
+def usage_specs_with_dataset_values(
+    table_data: MetricMatrix,
+    dataset: str,
+    usage_specs: tuple[UsageSpec, ...],
+) -> tuple[UsageSpec, ...]:
+    return tuple(
+        spec
+        for spec in usage_specs
+        if any(
+            table_data.values.get((dataset, spec.usage_id, llm, workflow)) is not None
+            for llm in table_data.llms
+            for workflow in table_data.workflows
+        )
+    )
+
+
+def usage_specs_with_total_values(
+    table_data: MetricMatrix,
+    usage_specs: tuple[UsageSpec, ...],
+) -> tuple[UsageSpec, ...]:
+    return tuple(
+        spec
+        for spec in usage_specs
+        if any(
+            table_data.averages.get((spec.usage_id, llm, workflow)) is not None
+            for llm in table_data.llms
+            for workflow in table_data.workflows
+        )
+    )
+
+
 def format_matrix_value(
     value: float | None,
     *,
@@ -549,6 +834,14 @@ def format_matrix_value(
     if bold:
         return f"\\textbf{{{formatted}}}"
     return formatted
+
+
+def format_usage_value(value: float | None) -> str:
+    if value is None:
+        return MISSING_VALUE
+    if float(value).is_integer():
+        return f"{int(value):,}"
+    return f"{value:,.4f}".rstrip("0").rstrip(".")
 
 
 def workflow_sort_key(workflow: str) -> tuple[int, list[Any]]:
@@ -582,7 +875,9 @@ def latex_dataset_label_cell(dataset: str) -> str:
     }.get(label)
     if label_lines is None:
         return escape_latex(label)
-    return "\\shortstack{" + r"\\".join(escape_latex(line) for line in label_lines) + "}"
+    return (
+        "\\shortstack{" + r"\\".join(escape_latex(line) for line in label_lines) + "}"
+    )
 
 
 def cleanup_output_dir(output_dir: Path, *, keep_paths: set[Path]) -> None:
@@ -590,6 +885,14 @@ def cleanup_output_dir(output_dir: Path, *, keep_paths: set[Path]) -> None:
     for path in output_dir.iterdir():
         if path.is_file() and path.resolve() not in keep:
             path.unlink()
+
+
+def latex_output_keep_paths(output_dir: Path, *current_paths: Path) -> set[Path]:
+    keep_paths = set(current_paths)
+    for stem in (DEFAULT_OUTPUT_STEM, DEFAULT_USAGE_OUTPUT_STEM):
+        keep_paths.add(output_dir / f"{stem}.tex")
+        keep_paths.add(output_dir / f"{stem}.pdf")
+    return keep_paths
 
 
 def parse_args() -> argparse.Namespace:
@@ -616,15 +919,34 @@ def parse_args() -> argparse.Namespace:
         help=("Output directory. Default: <results-root>/metric_tables/latex_table."),
     )
     parser.add_argument(
+        "--table-type",
+        choices=("metrics", "usage"),
+        default="metrics",
+        help="Table to generate. Default: metrics.",
+    )
+    parser.add_argument(
         "--output-stem",
-        default=DEFAULT_OUTPUT_STEM,
-        help=f"Output filename stem for .tex and .pdf files. Default: {DEFAULT_OUTPUT_STEM}",
+        default=None,
+        help=(
+            "Output filename stem for .tex and .pdf files. Defaults to "
+            f"{DEFAULT_OUTPUT_STEM} for metrics and {DEFAULT_USAGE_OUTPUT_STEM} "
+            "for usage."
+        ),
     )
     parser.add_argument(
         "--metric",
         action="append",
         choices=tuple(spec.metric_id for spec in METRIC_SPECS),
         help="Metric id to include. Can be passed multiple times. Default: all.",
+    )
+    parser.add_argument(
+        "--usage-metric",
+        action="append",
+        choices=tuple(spec.usage_id for spec in USAGE_SPECS),
+        help=(
+            "Usage field to include when --table-type usage. Can be passed "
+            "multiple times. Default: calls plus prompt/completion/total tokens."
+        ),
     )
     parser.add_argument(
         "--score-scale",
@@ -634,13 +956,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--caption",
-        default=DEFAULT_CAPTION,
-        help=f"Table caption. Default: {DEFAULT_CAPTION}",
+        default=None,
+        help="Table caption. Default depends on --table-type.",
     )
     parser.add_argument(
         "--label",
-        default=DEFAULT_LABEL,
-        help=f"LaTeX label. Default: {DEFAULT_LABEL}",
+        default=None,
+        help="LaTeX label. Default depends on --table-type.",
     )
     parser.set_defaults(compile_pdf=True)
     parser.add_argument(
@@ -723,6 +1045,7 @@ def load_experiment_summaries(metric_paths: list[Path]) -> list[ExperimentSummar
                 workflow=str(payload.get("workflow") or ""),
                 llm_model=str(payload.get("llm_model") or ""),
                 num_examples=as_positive_int(payload.get("num_examples")),
+                result_path=str(payload.get("source_result_path") or ""),
             )
             summaries[experiment_id] = summary
         else:
@@ -737,6 +1060,9 @@ def load_experiment_summaries(metric_paths: list[Path]) -> list[ExperimentSummar
             summary.num_examples = max(
                 summary.num_examples,
                 as_positive_int(payload.get("num_examples")),
+            )
+            summary.result_path = summary.result_path or str(
+                payload.get("source_result_path") or ""
             )
 
         for spec in metric_specs_for_payload(payload):
@@ -754,6 +1080,173 @@ def load_experiment_summaries(metric_paths: list[Path]) -> list[ExperimentSummar
             natural_sort_key(item.experiment_result_id),
         ),
     )
+
+
+def load_usage_summaries(
+    results_root: Path,
+    *,
+    summaries: list[ExperimentSummary],
+) -> list[UsageSummary]:
+    if summaries:
+        return load_usage_summaries_from_experiments(results_root, summaries)
+    return load_usage_summaries_from_result_paths(discover_result_paths(results_root))
+
+
+def load_usage_summaries_from_experiments(
+    results_root: Path,
+    summaries: list[ExperimentSummary],
+) -> list[UsageSummary]:
+    usage_summaries = []
+    seen_paths: set[Path] = set()
+    for summary in summaries:
+        result_path = resolve_result_path(summary, results_root)
+        if result_path is None or result_path in seen_paths:
+            continue
+        seen_paths.add(result_path)
+        usage = summarize_result_usage(result_path)
+        if usage is None:
+            continue
+        usage_summaries.append(
+            UsageSummary(
+                experiment_result_id=summary.experiment_result_id,
+                dataset=summary.dataset,
+                graph=summary.graph,
+                workflow=summary.workflow,
+                llm_model=summary.llm_model,
+                num_examples=usage["num_examples"],
+                values=usage["values"],
+                source_file=relative_path(result_path),
+            )
+        )
+    return sorted_usage_summaries(usage_summaries)
+
+
+def load_usage_summaries_from_result_paths(paths: list[Path]) -> list[UsageSummary]:
+    usage_summaries = []
+    for path in paths:
+        metadata = infer_result_metadata(path)
+        if metadata is None:
+            continue
+        usage = summarize_result_usage(path)
+        if usage is None:
+            continue
+        usage_summaries.append(
+            UsageSummary(
+                experiment_result_id=metadata["experiment_result_id"],
+                dataset=metadata["dataset"],
+                graph=metadata["dataset"],
+                workflow=metadata["workflow"],
+                llm_model=metadata["llm_model"],
+                num_examples=usage["num_examples"],
+                values=usage["values"],
+                source_file=relative_path(path),
+            )
+        )
+    return sorted_usage_summaries(usage_summaries)
+
+
+def sorted_usage_summaries(summaries: list[UsageSummary]) -> list[UsageSummary]:
+    return sorted(
+        summaries,
+        key=lambda item: (
+            natural_sort_key(item.dataset),
+            workflow_sort_key(item.workflow),
+            natural_sort_key(llm_label(item.llm_model)),
+            natural_sort_key(item.experiment_result_id),
+        ),
+    )
+
+
+def resolve_result_path(summary: ExperimentSummary, results_root: Path) -> Path | None:
+    candidates = []
+    if summary.result_path:
+        raw_path = Path(summary.result_path)
+        candidates.append(raw_path if raw_path.is_absolute() else REPO_ROOT / raw_path)
+    if summary.dataset and summary.experiment_result_id:
+        candidates.append(
+            results_root / summary.dataset / f"{summary.experiment_result_id}.json"
+        )
+    if summary.experiment_result_id:
+        candidates.extend(results_root.rglob(f"{summary.experiment_result_id}.json"))
+
+    for candidate in candidates:
+        if candidate.is_file() and not is_metric_json_path(candidate):
+            return candidate.resolve()
+    return None
+
+
+def summarize_result_usage(path: Path) -> dict[str, Any] | None:
+    with path.open("r", encoding="utf-8") as file:
+        payload = json.load(file)
+
+    if isinstance(payload, list):
+        rows = payload
+    elif isinstance(payload, dict) and isinstance(payload.get("results"), list):
+        rows = payload["results"]
+    else:
+        return None
+
+    values = {spec.usage_id: 0.0 for spec in USAGE_SPECS}
+    usage_rows = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        usage = row.get("llm_usage")
+        if not isinstance(usage, dict):
+            continue
+        usage_rows += 1
+        for spec in USAGE_SPECS:
+            value = as_float(usage.get(spec.usage_id))
+            if value is not None:
+                values[spec.usage_id] += value
+
+    if usage_rows == 0:
+        return None
+    return {"num_examples": len(rows), "values": values}
+
+
+def discover_result_paths(results_root: Path) -> list[Path]:
+    return sorted(
+        path
+        for path in results_root.rglob("*.json")
+        if path.is_file() and "_answers_" in path.stem and not is_metric_json_path(path)
+    )
+
+
+def is_metric_json_path(path: Path) -> bool:
+    return any(path.stem.endswith(suffix) for suffix in KNOWN_METRIC_SUFFIXES)
+
+
+def infer_result_metadata(path: Path) -> dict[str, str] | None:
+    dataset = path.parent.name
+    prefix = f"{dataset}_answers_"
+    if not path.stem.startswith(prefix):
+        return None
+    raw_tail = path.stem[len(prefix) :]
+    timestamp_match = re.search(r"_(\d{8}_\d{6})$", raw_tail)
+    if timestamp_match is None:
+        return None
+    tail = raw_tail[: timestamp_match.start()]
+    workflows = sorted(WORKFLOW_LABELS, key=len, reverse=True)
+    for workflow in workflows:
+        workflow_prefix = f"{workflow}_"
+        if tail.startswith(workflow_prefix):
+            model_slug = tail[len(workflow_prefix) :]
+            return {
+                "experiment_result_id": path.stem,
+                "dataset": dataset,
+                "workflow": workflow,
+                "llm_model": llm_model_from_filename_slug(model_slug),
+            }
+    return None
+
+
+def llm_model_from_filename_slug(model_slug: str) -> str:
+    for provider in ("qwen", "deepseek"):
+        prefix = f"{provider}-"
+        if model_slug.startswith(prefix):
+            return f"openrouter:{provider}/{model_slug[len(prefix) :]}"
+    return model_slug
 
 
 def load_json_object(path: Path) -> dict[str, Any]:
@@ -774,6 +1267,14 @@ def selected_metric_specs(selected_metric_ids: set[str]) -> tuple[MetricSpec, ..
         spec
         for spec in METRIC_SPECS
         if not selected_metric_ids or spec.metric_id in selected_metric_ids
+    )
+
+
+def selected_usage_specs(selected_usage_ids: set[str]) -> tuple[UsageSpec, ...]:
+    return tuple(
+        spec
+        for spec in USAGE_SPECS
+        if not selected_usage_ids or spec.usage_id in selected_usage_ids
     )
 
 
