@@ -1,4 +1,4 @@
-# VeriCypher: Verification-Guided Text-to-Cypher Generation for Question Answering over Property Graphs
+# VeriCypher: Named-Entity Verification for LLM Text-to-Cypher Generation
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Package manager: uv](https://img.shields.io/badge/package%20manager-uv-654ff0.svg)](https://docs.astral.sh/uv/)
@@ -7,7 +7,7 @@
 [![CypherBench](https://img.shields.io/badge/Benchmark-CypherBench-2ea44f.svg)](https://huggingface.co/datasets/megagonlabs/cypherbench)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-VeriCypher is a research codebase for the paper **"VeriCypher: Verification-Guided Text-to-Cypher Generation for Question Answering over Property Graphs"**.
+VeriCypher is a research codebase for the paper **"VeriCypher: Named-Entity Verification for LLM Text-to-Cypher Generation"**.
 
 Experiments use the [CypherBench benchmark](https://huggingface.co/datasets/megagonlabs/cypherbench), with graph assets loaded into Memgraph for execution-based evaluation.
 
@@ -21,7 +21,7 @@ This repository is organized for benchmark experiments rather than as a packaged
 
 ## Table of Contents
 
-- [VeriCypher: Verification-Guided Text-to-Cypher Generation for Question Answering over Property Graphs](#vericypher-verification-guided-text-to-cypher-generation-for-question-answering-over-property-graphs)
+- [VeriCypher: Named-Entity Verification for LLM Text-to-Cypher Generation](#vericypher-named-entity-verification-for-llm-text-to-cypher-generation)
   - [Table of Contents](#table-of-contents)
   - [What the paper code implements](#what-the-paper-code-implements)
   - [LLM workflows](#llm-workflows)
@@ -44,7 +44,7 @@ This repository is organized for benchmark experiments rather than as a packaged
 
 ## What the paper code implements
 
-The implemented contribution is a verification-guided generation loop for graph question answering:
+The implemented contribution is a named-entity verification and correction loop for graph question answering:
 
 - **Query generation**: an LLM receives the user question and graph schema context and returns structured output with executable Cypher plus a short explanation.
 - **Execution verification**: generated Cypher is run against Memgraph. Syntax errors, runtime errors, empty results, and oversized verifier inputs become explicit feedback signals.
@@ -62,7 +62,7 @@ Workflow names are selected through `axes.workflows` in experiment YAML files.
 | ----------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `single_llm`                  | Baseline without evaluator or validation feedback                                                | Query generator -> Executor -> save result                                                                             |
 | `veri_cypher_no_entity_check` | Ablation with execution and critic feedback, but without the entity-checking validation subgraph | Query generator -> Executor -> Query evaluator -> accept or regenerate; validation requests loop back to the generator |
-| `veri_cypher`                 | Full verification-guided workflow with named-entity validation                                   | Query generator -> Executor -> Query evaluator -> optional validation module -> feedback aggregator -> regenerate      |
+| `veri_cypher`                 | Full workflow with named-entity validation and correction                                        | Query generator -> Executor -> Query evaluator -> optional validation module -> feedback aggregator -> regenerate      |
 
 The current compiled workflows save the executed Memgraph result as `predicted_answer` and the final generated query as `predicted_code`. Although an interpreter prompt and registry entry exist, the active workflow graphs terminate on `Accept` and do not currently run a final natural-language interpreter node.
 
