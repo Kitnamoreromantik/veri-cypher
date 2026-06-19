@@ -124,7 +124,7 @@ data/benchmarks/
 
 experimental_results/             # Saved experiment outputs, metric sidecars, plots, reports
 logs/                             # Experiment and parallel-run logs
-paper/                            # LaTeX paper sources and figures
+paper_ieee/                       # IEEE LaTeX paper sources and figures
 scripts/                          # Interactive helper scripts for experiments and metrics
 tests/                            # Unit tests for config, routing, metrics, resume, logging
 ```
