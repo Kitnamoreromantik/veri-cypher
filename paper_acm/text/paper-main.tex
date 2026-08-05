@@ -1,0 +1,113 @@
+\documentclass[sigconf,anonymous,review]{acmart}
+
+% WSDM 2027 requires this exact review format. Do not reveal author identity
+% in the manuscript, acknowledgments, self-citations, repositories, or PDF
+% metadata. Add camera-ready metadata only after acceptance.
+\setcopyright{none}
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+
+\AtBeginDocument{%
+  \providecommand\BibTeX{{Bib\TeX}}}
+
+\usepackage{booktabs}
+
+% TODO: Add the CMT identifier after one is assigned.
+% \acmSubmissionID{WSDM-2027-XXXX}
+
+\begin{document}
+
+\title{VeriCypher Evo: Evolving Verification for Text-to-Cypher Generation}
+
+% The anonymous option suppresses author details in the review PDF. Keep the
+% full author list in CMT and add publication metadata here only after acceptance.
+\author{Anonymous Author(s)}
+\affiliation{%
+  \institution{Anonymous Institution}
+  \country{Anonymous}}
+
+\begin{abstract}
+TODO: State the problem, the new contribution beyond the prior VeriCypher
+work, the experimental setting, the principal quantitative results, and the
+main conclusion. Keep the abstract self-contained and free of citations.
+\end{abstract}
+
+% TODO: Generate accurate CCS concepts at https://dl.acm.org/ccs and replace
+% this commented example before submission.
+% \begin{CCSXML}
+% <ccs2012>
+%   <concept>
+%     <concept_id>REPLACE_WITH_GENERATED_ID</concept_id>
+%     <concept_desc>Replace with generated ACM CCS concept</concept_desc>
+%     <concept_significance>500</concept_significance>
+%   </concept>
+% </ccs2012>
+% \end{CCSXML}
+% \ccsdesc[500]{Replace with generated ACM CCS concept}
+
+\keywords{text-to-Cypher, graph question answering, property graphs,
+large language models, query verification}
+
+\maketitle
+
+\section{Introduction}
+TODO: Motivate the new research question and state how this work advances
+beyond the prior VeriCypher study. Property-graph query generation requires
+grounding queries in both graph structure and instance data
+\cite{Angles2018ThePG,Feng2025CypherBench}.
+
+Conclude the introduction with a concise list of contributions. Each claimed
+contribution should be supported by a method description and an experiment.
+
+\section{Related Work}
+TODO: Position the paper against text-to-query generation, graph question
+answering, agentic correction, execution feedback, and verification. Cite the
+prior VeriCypher publication explicitly and describe the non-overlapping new
+contribution without language that reveals anonymous authorship.
+
+\section{Problem Formulation}
+TODO: Define the task, graph representation, inputs, outputs, assumptions,
+and evaluation setting. Keep notation consistent throughout the paper.
+
+\section{Method}
+TODO: Describe the new VeriCypher Evo method in enough detail for independent
+reimplementation. Separate new components from mechanisms inherited from the
+prior system.
+
+% Every figure must include a text alternative for accessibility:
+% \begin{figure}
+%   \centering
+%   \includegraphics[width=\columnwidth]{figs/example.pdf}
+%   \caption{TODO: Informative caption.}
+%   \Description{TODO: Text description for readers who cannot see the figure.}
+%   \label{fig:example}
+% \end{figure}
+
+\section{Experimental Setup}
+TODO: Document datasets, splits, baselines, model versions, prompts,
+hyperparameters, infrastructure, statistical procedures, and reproducibility
+artifacts. Ensure that repository links preserve double-blind anonymity.
+
+\section{Results}
+TODO: Answer each research question with quantitative evidence, uncertainty
+where appropriate, ablations, and error analysis. Avoid reporting only the
+best-performing configuration.
+
+\section{Discussion and Limitations}
+TODO: Interpret the results, identify failure modes, discuss external
+validity, and distinguish evidence-backed conclusions from hypotheses.
+
+\section{Ethical Considerations}
+TODO: Discuss potential negative societal impacts, including privacy,
+fairness, security, safety, misuse, and harms that may occur even when the
+system functions as intended. Explain relevant mitigations. WSDM 2027 excludes
+this section from the nine-page limit and requires it before the references.
+
+\section{Conclusion}
+TODO: Summarize the new contribution and the evidence supporting it without
+introducing new claims.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{paper-main-bib}
+
+\end{document}

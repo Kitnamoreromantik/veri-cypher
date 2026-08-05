@@ -33,12 +33,25 @@ paper/
 *.aux
 *.bbl
 *.blg
+*.bcf
+*.dvi
 *.fdb_latexmk
 *.fls
+*.lof
 *.log
+*.lot
+*.nav
 *.out
 *.pdf
+*.run.xml
+*.snm
 *.synctex.gz
+*.toc
+*.vrb
+*.xdv
+
+# Keep the compiled ACM manuscript visible to Git; ignore its auxiliaries above.
+!paper_acm/text/paper-main.pdf
 
 # Local smoke-test configs are intentionally not part of the reproducible paper path.
 configs/experiments/cypherbench_sweep_minimal_test.yaml
